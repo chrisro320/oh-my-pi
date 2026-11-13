@@ -1,0 +1,13 @@
+.18.20.0-families/0105-omp-usage-scoped-polling-v18.20.0.patch	NM	0105
+.18.20.0-families/family-image-budget-snapcompact-v18.20.0.patch	NM	0044
+.18.20.0-families/family-persistent-prefix-resume-v18.20.0.patch	NM	0043,0047,0076,0077,0084,0093
+.18.20.0-families/0046-omp-supersede-warm-prefix-guard-v18.20.0.patch	AGENT	0046
+.18.20.0-families/0069-omp-codex-effort-history-resume-v18.20.0.patch	AI	0069
+.18.20.0-families/0074-omp-anthropic-context-cache-boundaries-v18.20.0.patch	AI	0074
+.18.20.0-families/family-input-translation-v18.20.0.patch	NM	0082,0085
+.18.20.0-families/family-compaction-v18.20.0.patch	NM	0035,0063,0067,0068,0070,0088,0089,0096
+.18.20.0-families/0090-omp-oauth-durable-refresh-v18.20.0.patch	NM	0090
+.18.20.0-families/0094-omp-anthropic-thinking-drop-resume-v18.20.0.patch	AI	0094
+.18.20.0-families/0098-omp-tls-verify-transient-retry-v18.20.0.patch	AI	0098
+.18.20.0-families/0101-omp-subagent-warm-revival-persisted-prompt-v18.20.0.patch	AGENT	0101
+.18.20.0-families/0104-omp-rollover-answered-request-v18.20.0.patch	NM	0104

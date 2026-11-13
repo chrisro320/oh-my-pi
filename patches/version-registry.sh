@@ -2,12 +2,11 @@
 #
 #   source "$(dirname "${BASH_SOURCE[0]}")/version-registry.sh"     # from patches/
 #
-# versions.json (next to this file) is the only place a supported omp version
-# is declared. It must list exactly two versions, ascending: the running stable
-# release and the one replacing it. Every consumer fails closed on anything
-# else. There is deliberately no function that hands the list back to callers:
-# behaviour is chosen with omp_since (a numeric "this release or newer" test),
-# never by naming versions.
+# versions.json (next to this file) is the only place the supported omp version
+# is declared. It must list exactly one version: the plan patches/upgrade.sh
+# maintains. Every consumer fails closed on anything else. There is deliberately
+# no function that hands the list back to callers: behaviour is chosen with
+# omp_since (a numeric "this release or newer" test), never by naming versions.
 #
 #   omp_since VERSION BOUNDARY         exit 0 when VERSION >= BOUNDARY (numeric)
 #   omp_require_registered V [LABEL]   exit 2 with a message unless V is registered
@@ -55,9 +54,9 @@ omp_since() { # VERSION BOUNDARY
 
 # The registry is parsed as real JSON (python3, already required by apply.sh):
 # a missing comma, duplicate key, trailing garbage, extra key, any backslash escape,
-# non-N.N.N entry, wrong count or non-ascending order is an error, exactly as in the TS and Py loaders.
+# non-N.N.N entry or wrong count is an error, exactly as in the TS and Py loaders.
 _omp_reg_load() {
-	local out v prev=""
+	local out v
 	[[ -f "$_OMP_REG_FILE" ]] || _omp_reg_die "missing"
 	command -v python3 >/dev/null 2>&1 || _omp_reg_die "python3 is required to read the registry"
 	out="$(python3 -I - "$_OMP_REG_FILE" <<'PY'
@@ -86,23 +85,15 @@ if not isinstance(data, dict) or set(data) != {"supported"}:
 supported = data["supported"]
 if not isinstance(supported, list) or not all(isinstance(v, str) and re.fullmatch(r"\d+\.\d+\.\d+", v) for v in supported):
     die('"supported" must be an array of N.N.N strings')
-if len(supported) != 2:
-    die(f"must list exactly 2 versions (the running stable one and the one replacing it), found {len(supported)}")
-if tuple(map(int, supported[0].split("."))) >= tuple(map(int, supported[1].split("."))):
-    die("versions must be strictly ascending")
+if len(supported) != 1:
+    die(f"must list exactly 1 version, found {len(supported)}")
 print("\n".join(supported))
 PY
 	)" || exit 2
 	while IFS= read -r v; do
 		[[ -n "$v" ]] && _OMP_REG+=("$v")
 	done <<<"$out"
-	((${#_OMP_REG[@]} == 2)) || _omp_reg_die "internal: loader returned ${#_OMP_REG[@]} versions"
-	for v in "${_OMP_REG[@]}"; do
-		if [[ -n "$prev" && "$(_omp_cmp "$prev" "$v")" != -1 ]]; then
-			_omp_reg_die "versions must be strictly ascending: ${prev} then ${v}"
-		fi
-		prev="$v"
-	done
+	((${#_OMP_REG[@]} == 1)) || _omp_reg_die "internal: loader returned ${#_OMP_REG[@]} versions"
 }
 _omp_reg_load
 
@@ -118,11 +109,7 @@ omp_require_registered() { # VERSION [LABEL]
 		for v0 in "${_OMP_REG[@]}"; do
 			[[ "$v0" == "$v" ]] && return 0
 		done
-		if [[ "$(_omp_cmp "$v" "${_OMP_REG[0]}")" == -1 ]]; then
-			echo "${label}: ${v} is retired (older than the oldest supported release); supported: $(omp_supported_text) (registry: ${_OMP_REG_FILE}); retired plans live under patches/.retired/" >&2
-		else
-			echo "${label}: ${v} is not registered; supported: $(omp_supported_text) (registry: ${_OMP_REG_FILE}); a new release is added there and its .<version>-families/ directory created, retiring the oldest in the same change" >&2
-		fi
+		echo "${label}: ${v} is not registered; supported: $(omp_supported_text) (registry: ${_OMP_REG_FILE}); add it there and create its .<version>-families/ directory in the same change" >&2
 	else
 		echo "${label}: '${v:-<empty>}' is not a N.N.N version; supported: $(omp_supported_text) (registry: ${_OMP_REG_FILE})" >&2
 	fi

@@ -1,14 +1,14 @@
 // Version registry helper for TypeScript/Bun gates.
 //
 //   import { resolvePlan } from "./version-registry.ts";
-//   const plan = resolvePlan({ gate: "verify-foo", roots: [AGENT_ROOT] });
-//   if (plan.since("18.18.0")) { /* behaviour introduced in 18.18.0 and kept since */ }
+//   const plan = resolvePlan({ gate: "tool", roots: [AGENT_ROOT] });
+//   if (plan.since("18.20.0")) { /* behaviour introduced in 18.20.0 and kept since */ }
 //
-// versions.json (next to this file) is the only place a supported omp version
-// is declared; it must list exactly two versions, ascending (the running stable
-// release and the one replacing it). resolvePlan fails closed on any version
-// that is not registered. Behaviour is selected with since(); there is
-// deliberately no way to get the version list back.
+// versions.json (next to this file) is the only place the supported omp version
+// is declared; it must list exactly one version (the plan patches/upgrade.sh
+// maintains). resolvePlan fails closed on any version that is not registered.
+// Behaviour is selected with since(); there is deliberately no way to get the
+// version list back.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -48,15 +48,10 @@ function loadRegistry(): readonly string[] {
 	if (!Array.isArray(supported) || supported.some((v) => typeof v !== "string")) {
 		throw new Error(`version registry ${where}: "supported" must be an array of N.N.N strings`);
 	}
-	if (supported.length !== 2) {
-		throw new Error(
-			`version registry ${where}: must list exactly 2 versions (the running stable one and the one replacing it), found ${supported.length}`,
-		);
+	if (supported.length !== 1) {
+		throw new Error(`version registry ${where}: must list exactly 1 version, found ${supported.length}`);
 	}
 	for (const v of supported) parse(v, `version registry ${where}:`);
-	if (compare(supported[0], supported[1]) >= 0) {
-		throw new Error(`version registry ${where}: versions must be strictly ascending`);
-	}
 	return supported;
 }
 
@@ -83,14 +78,8 @@ export function requireRegistered(version: string, label: string): void {
 		throw new Error(`${label}: '${version || "<empty>"}' is not a N.N.N version; supported: ${supportedText()}`);
 	}
 	if (REGISTRY.includes(version)) return;
-	const where = REGISTRY_URL.pathname;
-	if (compare(version, REGISTRY[0]) < 0) {
-		throw new Error(
-			`${label}: ${version} is retired (older than the oldest supported release); supported: ${supportedText()} (registry: ${where})`,
-		);
-	}
 	throw new Error(
-		`${label}: ${version} is not registered; supported: ${supportedText()} (registry: ${where}); add it there and create its .<version>-families/ directory, retiring the oldest in the same change`,
+		`${label}: ${version} is not registered; supported: ${supportedText()} (registry: ${REGISTRY_URL.pathname}); add it there and create its .<version>-families/ directory in the same change`,
 	);
 }
 

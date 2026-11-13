@@ -1,0 +1,481 @@
+{
+  "schema_version": 1,
+  "version": "18.20.0",
+  "upstream_commit": "c308970263ae13744ea15ab67302e3dac840e266",
+  "archives": [
+    {
+      "name": "@oh-my-pi/pi-agent-core",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-agent-core/-/pi-agent-core-18.20.0.tgz",
+      "integrity": "sha512-BCjaiV1L4Xz/Jm3xtnArNPuTMG2Ndw6t94sRfKNqCs3OK2ACSo/30gyBbJVaRpTL4wvBKZez+cMmsvmDAVEW4w==",
+      "sha1": "958e0e89ffa98d3503b1cd750164e31755f11ebe",
+      "sha256": "41899ab794e171517fecaf2f3a285a7b7623ee28b07503b5f31d8ffecce9df39",
+      "bytes": 358038,
+      "package": "pi-agent-core"
+    },
+    {
+      "name": "@oh-my-pi/pi-ai",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-ai/-/pi-ai-18.20.0.tgz",
+      "integrity": "sha512-0PcMR1nF3T04legjEdEcZYOCUY1E24S6tXfF0OGiJL8vYqpV+TQFgWHGB2zTwKxxzdl6mtc+PL3lMw3vPHsybA==",
+      "sha1": "5d2c977e3270ae219c2a8e1b89544bad7975365a",
+      "sha256": "79d561351823e911c5f61be06a1b410919076c48a04809db8ce931ca20a2e39c",
+      "bytes": 2071301,
+      "package": "pi-ai"
+    },
+    {
+      "name": "@oh-my-pi/pi-catalog",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-catalog/-/pi-catalog-18.20.0.tgz",
+      "integrity": "sha512-VqQwHQvQcZyY2kWvPb66FhmvgL1rVvmuONMqwyLRrPP4Uv/04EaMUX7ut4NyPYkd6QJS5SHSnQh5ERezZvTqVQ==",
+      "sha1": "18ca3b6b13c9c139ebe663eec9b4b90c84503612",
+      "sha256": "8254ef289cd17dcec8a1b0958d96be20311324d923839addb0d3e0db1e0c4263",
+      "bytes": 987626,
+      "package": "pi-catalog"
+    },
+    {
+      "name": "@oh-my-pi/pi-coding-agent",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-18.20.0.tgz",
+      "integrity": "sha512-1T3rcHUYRN+uCUaQN8rwRkGF5MX9niB3zUqX7eSn0n7g1Q1VwPJEubTOs5nhTkB5qufSizXUbBN5Pp+dEuWymg==",
+      "sha1": "9f827f61b565e4c2294dac9165410ae3993411d6",
+      "sha256": "5c5bc1c089197ae13d48bb3d7ba44f4d134c00fddb9ab5c928f2fb09cac78837",
+      "bytes": 16087301,
+      "package": "pi-coding-agent"
+    },
+    {
+      "name": "@oh-my-pi/pi-tui",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-tui/-/pi-tui-18.20.0.tgz",
+      "integrity": "sha512-4ESk08X3p4IPdmgFu0RK/1lUI6Tl0qfHwxn/AdWBvmSt46kXaJZb/6JHEkkg0rZh1sbhov7YItcl1zJ4I0Kkyw==",
+      "sha1": "2308a535c127c1106b1b2cbe1cc395f98a84a22e",
+      "sha256": "ee9df6aa5b9cf45d2206a20abf13872b46eeb6697c9af60ad73bd1ba89bff0aa",
+      "bytes": 2874958,
+      "package": "pi-tui"
+    },
+    {
+      "name": "@oh-my-pi/snapcompact",
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-18.20.0.tgz",
+      "integrity": "sha512-z7OahHZ21VUwnU/rZlJpzBYC0ibJPCiEaytGuegOXfpbxRjLIHhEGxycRRW9I26dA9s/mEqiTX/Q3rdDBPsYcg==",
+      "sha1": "692d7fb5bde9439ebaf85c3821c00143c270ec62",
+      "sha256": "73e4ca15ba6629eecbd6d7299bc4d9dd225530a2047ee91fd396239d5fa1eeb3",
+      "bytes": 57379,
+      "package": "snapcompact"
+    }
+  ],
+  "families": [
+    {
+      "id": "0105-omp-usage-scoped-polling",
+      "root": "NM",
+      "capabilities": [
+        "0105"
+      ],
+      "paths": [
+        "pi-ai/dist/types/auth-broker/client.d.ts",
+        "pi-ai/dist/types/auth-broker/remote-store.d.ts",
+        "pi-ai/dist/types/auth/store.d.ts",
+        "pi-ai/dist/types/auth/types.d.ts",
+        "pi-ai/dist/types/auth/usage-cache.d.ts",
+        "pi-ai/dist/types/auth/usage.d.ts",
+        "pi-ai/src/auth-broker/client.ts",
+        "pi-ai/src/auth-broker/remote-store.ts",
+        "pi-ai/src/auth-broker/server.ts",
+        "pi-ai/src/auth/store.ts",
+        "pi-ai/src/auth/types.ts",
+        "pi-ai/src/auth/usage-cache.ts",
+        "pi-ai/src/auth/usage.ts",
+        "pi-coding-agent/dist/types/session/agent-session.d.ts",
+        "pi-coding-agent/src/modes/status-line-host.ts",
+        "pi-coding-agent/src/session/agent-session.ts",
+        "pi-tui/dist/types/status-line/host.d.ts",
+        "pi-tui/src/status-line/component.ts",
+        "pi-tui/src/status-line/host.ts",
+        "pi-coding-agent/src/thread/session-mirror.ts",
+        "pi-coding-agent/src/thread/session-publisher.ts",
+        "pi-coding-agent/src/thread/remote-agent-session.ts",
+        "pi-coding-agent/src/session/agent-session-handle.ts",
+        "pi-coding-agent/src/thread/services/auth-protocol.ts",
+        "pi-coding-agent/src/thread/services/auth-remote.ts",
+        "pi-coding-agent/src/thread/services/auth.ts",
+        "pi-coding-agent/dist/types/session/agent-session-handle.d.ts",
+        "pi-coding-agent/dist/types/thread/session-mirror.d.ts",
+        "pi-coding-agent/dist/types/thread/remote-agent-session.d.ts",
+        "pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts"
+      ],
+      "patch": ".18.20.0-families/0105-omp-usage-scoped-polling-v18.20.0.patch",
+      "sha256": "3c99230b6d638e64dd558f4cab1407e9348ddb5d07501ac14be9aa05ca16ab15"
+    },
+    {
+      "id": "family-image-budget-snapcompact",
+      "root": "NM",
+      "capabilities": [
+        "0044"
+      ],
+      "paths": [
+        "pi-catalog/src/compat/rules/providers/image-budget.kdl",
+        "pi-catalog/src/compat/rules.json"
+      ],
+      "patch": ".18.20.0-families/family-image-budget-snapcompact-v18.20.0.patch",
+      "sha256": "7f0a105fbf3d5e6e91cc85986f3a578fd0e9ec323df3d60fc87acb61881cc706"
+    },
+    {
+      "id": "family-persistent-prefix-resume",
+      "root": "NM",
+      "capabilities": [
+        "0043",
+        "0047",
+        "0076",
+        "0077",
+        "0084",
+        "0093"
+      ],
+      "paths": [
+        "pi-coding-agent/dist/types/session/agent-session.d.ts",
+        "pi-coding-agent/dist/types/session/messages.d.ts",
+        "pi-coding-agent/dist/types/session/session-manager.d.ts",
+        "pi-coding-agent/dist/types/session/session-storage.d.ts",
+        "pi-coding-agent/dist/types/session/session-transfer-marker.d.ts",
+        "pi-coding-agent/dist/types/session/session-transfer.d.ts",
+        "pi-coding-agent/dist/types/session/turn-recovery.d.ts",
+        "pi-coding-agent/src/collab/guest.ts",
+        "pi-coding-agent/src/modes/controllers/selector-controller.ts",
+        "pi-coding-agent/src/sdk.ts",
+        "pi-coding-agent/src/session/agent-session.ts",
+        "pi-coding-agent/src/session/messages.ts",
+        "pi-coding-agent/src/session/model-controls.ts",
+        "pi-coding-agent/src/session/session-context.ts",
+        "pi-coding-agent/src/session/session-maintenance.ts",
+        "pi-coding-agent/src/session/session-manager.ts",
+        "pi-coding-agent/src/session/session-storage.ts",
+        "pi-coding-agent/src/session/session-tools.ts",
+        "pi-coding-agent/src/session/session-transfer-marker.ts",
+        "pi-coding-agent/src/session/session-transfer.ts",
+        "pi-coding-agent/src/session/turn-recovery.ts",
+        "pi-tui/src/thinking.ts"
+      ],
+      "patch": ".18.20.0-families/family-persistent-prefix-resume-v18.20.0.patch",
+      "sha256": "91034910c7820222059e9c6e43852ec5981c1031cc6ad2a7855dcca09824eb9d"
+    },
+    {
+      "id": "0046-omp-supersede-warm-prefix-guard",
+      "root": "AGENT",
+      "capabilities": [
+        "0046"
+      ],
+      "paths": [
+        "pi-coding-agent/src/session/session-maintenance.ts"
+      ],
+      "patch": ".18.20.0-families/0046-omp-supersede-warm-prefix-guard-v18.20.0.patch",
+      "sha256": "c6f28296ffec660e2103942321db4e6734cce0cad8b79a6653ea3057a48d44f2"
+    },
+    {
+      "id": "0069-omp-codex-effort-history-resume",
+      "root": "AI",
+      "capabilities": [
+        "0069"
+      ],
+      "paths": [
+        "pi-ai/dist/types/types.d.ts",
+        "pi-ai/src/providers/openai-codex-responses.ts",
+        "pi-ai/src/types.ts"
+      ],
+      "patch": ".18.20.0-families/0069-omp-codex-effort-history-resume-v18.20.0.patch",
+      "sha256": "de6646f1a2be27b0be652e986d56bca7cbd8926668a82ef6d2fb582d8dd4bde8"
+    },
+    {
+      "id": "0074-omp-anthropic-context-cache-boundaries",
+      "root": "AI",
+      "capabilities": [
+        "0074"
+      ],
+      "paths": [
+        "pi-ai/src/providers/anthropic-images.ts",
+        "pi-ai/src/providers/anthropic.ts"
+      ],
+      "patch": ".18.20.0-families/0074-omp-anthropic-context-cache-boundaries-v18.20.0.patch",
+      "sha256": "f82a4abb99ca40a5df650ec751c51282506a953020b8200ea2ab48a9c68417d3"
+    },
+    {
+      "id": "family-input-translation",
+      "root": "NM",
+      "capabilities": [
+        "0082",
+        "0085"
+      ],
+      "paths": [
+        "pi-agent-core/dist/types/compaction/compaction.d.ts",
+        "pi-agent-core/src/agent.ts",
+        "pi-agent-core/src/compaction/compaction.ts",
+        "pi-agent-core/src/compaction/messages.ts",
+        "pi-ai/dist/types/types.d.ts",
+        "pi-ai/src/types.ts",
+        "pi-coding-agent/dist/types/extensibility/extensions/loader.d.ts",
+        "pi-coding-agent/dist/types/extensibility/extensions/runner.d.ts",
+        "pi-coding-agent/dist/types/extensibility/extensions/types.d.ts",
+        "pi-coding-agent/dist/types/main.d.ts",
+        "pi-coding-agent/dist/types/modes/interactive-mode.d.ts",
+        "pi-coding-agent/dist/types/modes/types.d.ts",
+        "pi-coding-agent/dist/types/modes/utils/ui-helpers.d.ts",
+        "pi-coding-agent/dist/types/session/agent-session-types.d.ts",
+        "pi-coding-agent/dist/types/session/agent-session.d.ts",
+        "pi-coding-agent/dist/types/session/session-history-format.d.ts",
+        "pi-coding-agent/dist/types/slash-commands/helpers/draft.d.ts",
+        "pi-coding-agent/src/export/share.ts",
+        "pi-coding-agent/src/extensibility/extensions/loader.ts",
+        "pi-coding-agent/src/extensibility/extensions/runner.ts",
+        "pi-coding-agent/src/extensibility/extensions/types.ts",
+        "pi-coding-agent/src/main.ts",
+        "pi-coding-agent/src/modes/acp/acp-agent.ts",
+        "pi-coding-agent/src/modes/controllers/extension-ui-controller.ts",
+        "pi-coding-agent/src/modes/controllers/input-controller.ts",
+        "pi-coding-agent/src/modes/interactive-mode.ts",
+        "pi-coding-agent/src/modes/runtime-init.ts",
+        "pi-coding-agent/src/modes/types.ts",
+        "pi-coding-agent/src/modes/utils/ui-helpers.ts",
+        "pi-coding-agent/src/session/agent-session-types.ts",
+        "pi-coding-agent/src/session/agent-session.ts",
+        "pi-coding-agent/src/session/queued-messages.ts",
+        "pi-coding-agent/src/session/session-advisors.ts",
+        "pi-coding-agent/src/session/session-dump-format.ts",
+        "pi-coding-agent/src/session/session-history-format.ts",
+        "pi-coding-agent/src/session/session-listing.ts",
+        "pi-coding-agent/src/slash-commands/helpers/draft.ts",
+        "pi-tui/dist/types/chat/transcript-entry.d.ts",
+        "pi-tui/src/chat/chat-transcript-builder.ts",
+        "pi-tui/src/chat/transcript-entry.ts",
+        "pi-tui/src/chat/transcript-outline.ts",
+        "pi-tui/src/overlays/copy-selector.ts",
+        "pi-tui/src/overlays/hook-input.ts",
+        "pi-tui/src/overlays/tree-selector.ts"
+      ],
+      "patch": ".18.20.0-families/family-input-translation-v18.20.0.patch",
+      "sha256": "e1f5068a7834a8b99f0e70874f7fa23a0209054b2068f8f4fdb54acf048663a2"
+    },
+    {
+      "id": "family-compaction",
+      "root": "NM",
+      "capabilities": [
+        "0035",
+        "0063",
+        "0067",
+        "0068",
+        "0070",
+        "0088",
+        "0089",
+        "0096"
+      ],
+      "paths": [
+        "pi-agent-core/dist/types/compaction/anthropic.d.ts",
+        "pi-agent-core/dist/types/compaction/compaction-trace.d.ts",
+        "pi-agent-core/dist/types/compaction/compaction-v2-streaming.d.ts",
+        "pi-agent-core/dist/types/compaction/compaction.d.ts",
+        "pi-agent-core/src/compaction/anthropic.ts",
+        "pi-agent-core/src/compaction/compaction-trace.ts",
+        "pi-agent-core/src/compaction/compaction-v2-streaming.ts",
+        "pi-agent-core/src/compaction/compaction.ts",
+        "pi-agent-core/src/compaction/prompts/anthropic-compaction-instructions-live-chain.md",
+        "pi-agent-core/src/compaction/prompts/compaction-turn-prefix-from-prefix.md",
+        "pi-agent-core/src/compaction/prompts/compaction-update-summary-from-prefix.md",
+        "pi-ai/dist/types/providers/openai-codex-responses.d.ts",
+        "pi-ai/src/providers/openai-codex-responses.ts",
+        "pi-coding-agent/dist/types/session/agent-session.d.ts",
+        "pi-coding-agent/dist/types/session/context-notes.d.ts",
+        "pi-coding-agent/dist/types/session/session-maintenance.d.ts",
+        "pi-coding-agent/dist/types/session/session-provider-boundary.d.ts",
+        "pi-coding-agent/src/prompts/system/context-notes.md",
+        "pi-coding-agent/src/session/agent-session.ts",
+        "pi-coding-agent/src/session/context-notes.ts",
+        "pi-coding-agent/src/session/session-advisors.ts",
+        "pi-coding-agent/src/session/session-context.ts",
+        "pi-coding-agent/src/session/session-maintenance.ts",
+        "pi-coding-agent/src/session/session-provider-boundary.ts",
+        "pi-coding-agent/src/task/executor.ts",
+        "pi-ai/src/providers/openai-codex-state.ts",
+        "pi-ai/src/providers/responses-websocket-connection.ts",
+        "pi-ai/dist/types/providers/responses-websocket-connection.d.ts"
+      ],
+      "patch": ".18.20.0-families/family-compaction-v18.20.0.patch",
+      "sha256": "d842d0efe797adce9bf0e65b18ea88d269d4adb1584ac90ae057831302d0bbf9"
+    },
+    {
+      "id": "0090-omp-oauth-durable-refresh",
+      "root": "NM",
+      "capabilities": [
+        "0090"
+      ],
+      "paths": [
+        "pi-ai/dist/types/auth-broker/remote-store.d.ts",
+        "pi-ai/dist/types/auth/oauth.d.ts",
+        "pi-ai/dist/types/auth/pool.d.ts",
+        "pi-ai/dist/types/auth/refresh.d.ts",
+        "pi-ai/dist/types/auth/sqlite-credential-store.d.ts",
+        "pi-ai/dist/types/auth/store.d.ts",
+        "pi-ai/dist/types/auth/types.d.ts",
+        "pi-ai/dist/types/auth/usage.d.ts",
+        "pi-ai/dist/types/registry/oauth/anthropic.d.ts",
+        "pi-ai/src/auth-broker/remote-store.ts",
+        "pi-ai/src/auth/health.ts",
+        "pi-ai/src/auth/oauth.ts",
+        "pi-ai/src/auth/pool.ts",
+        "pi-ai/src/auth/refresh.ts",
+        "pi-ai/src/auth/select.ts",
+        "pi-ai/src/auth/sqlite-credential-store.ts",
+        "pi-ai/src/auth/store.ts",
+        "pi-ai/src/auth/types.ts",
+        "pi-ai/src/auth/usage.ts",
+        "pi-ai/src/registry/engine/refresh.ts",
+        "pi-ai/src/registry/oauth/anthropic.ts",
+        "pi-ai/src/registry/oauth/factory-droid.ts",
+        "pi-ai/src/registry/oauth/snowflake.ts",
+        "pi-catalog/dist/types/model-manager.d.ts",
+        "pi-catalog/src/model-manager.ts",
+        "pi-catalog/src/provider-models/google.ts",
+        "pi-catalog/src/provider-models/special.ts",
+        "pi-coding-agent/src/session/agent-session.ts",
+        "pi-tui/src/overlays/mcp-add-wizard.ts",
+        "pi-ai/dist/types/error/oauth.d.ts",
+        "pi-ai/src/error/oauth.ts",
+        "pi-ai/src/registry/engine/common.ts",
+        "pi-coding-agent/src/thread/services/auth-protocol.ts",
+        "pi-coding-agent/src/thread/services/auth.ts",
+        "pi-coding-agent/src/thread/services/auth-remote.ts",
+        "pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts"
+      ],
+      "patch": ".18.20.0-families/0090-omp-oauth-durable-refresh-v18.20.0.patch",
+      "sha256": "6189756755fe4215fe2f7d2e942b2d75be2331d04438d00b839b6c56ff05c9a6"
+    },
+    {
+      "id": "0094-omp-anthropic-thinking-drop-resume",
+      "root": "AI",
+      "capabilities": [
+        "0094"
+      ],
+      "paths": [
+        "pi-ai/dist/types/types.d.ts",
+        "pi-ai/src/providers/anthropic.ts",
+        "pi-ai/src/types.ts"
+      ],
+      "patch": ".18.20.0-families/0094-omp-anthropic-thinking-drop-resume-v18.20.0.patch",
+      "sha256": "15edf427dbe0d937bd44b010f5427d1d343fb6f645b0405a0343dd9c7826e5f0"
+    },
+    {
+      "id": "0098-omp-tls-verify-transient-retry",
+      "root": "AI",
+      "capabilities": [
+        "0098"
+      ],
+      "paths": [
+        "pi-ai/src/error/flags.ts"
+      ],
+      "patch": ".18.20.0-families/0098-omp-tls-verify-transient-retry-v18.20.0.patch",
+      "sha256": "5ce0dae28ca1904031761eb7c3a632fa485c59b9d979b3658f80a575dd389242"
+    },
+    {
+      "id": "0101-omp-subagent-warm-revival-persisted-prompt",
+      "root": "AGENT",
+      "capabilities": [
+        "0101"
+      ],
+      "paths": [
+        "pi-coding-agent/src/task/executor.ts"
+      ],
+      "patch": ".18.20.0-families/0101-omp-subagent-warm-revival-persisted-prompt-v18.20.0.patch",
+      "sha256": "22305c170324e788e83bdde4081455f2941a8bab1baefb5a7d96a707c9506cfc"
+    },
+    {
+      "id": "0104-omp-rollover-answered-request",
+      "root": "NM",
+      "capabilities": [
+        "0104"
+      ],
+      "paths": [
+        "pi-coding-agent/src/prompts/system/experimental-context-rollover-answered-request.md",
+        "pi-coding-agent/src/session/session-context.ts"
+      ],
+      "patch": ".18.20.0-families/0104-omp-rollover-answered-request-v18.20.0.patch",
+      "sha256": "fd8f8e8305ca7e011e180d4f3b5e6af7be48fdbb40247f140b0e862c3992a18a"
+    }
+  ],
+  "upstream_adoptions": [
+    {
+      "capability": "0017",
+      "family": "0017-omp-openai-responses-native-replay-warm",
+      "contract": "Ordinary self-contained native replay is warm; connection-bound native history still requires warming.",
+      "source": "pi-ai/src/providers/openai-responses.ts"
+    },
+    {
+      "capability": "0078",
+      "family": "family-image-display",
+      "contract": "Python producer emits exactly one PNG-preferred image with JPEG fallback; real producer and two negative controls passed.",
+      "source": "pi-coding-agent/src/eval/py/runner.py",
+      "evidence": ".retired/11-07-18.18.0-upstream-adoptions/adoptions-18.18.0.md"
+    },
+    {
+      "capability": "0066",
+      "family": "family-compaction",
+      "source": "pi-agent-core/src/compaction/compaction.ts",
+      "evidence": ".retired/11-07-18.18.0-upstream-adoptions/adoptions-18.18.0.md",
+      "contract": "The Anthropic native compaction request carries the live system prompt, wire tools and transformed history via buildProviderContext; the remoteSystemPrompt + summaryOptions.tools fallback stays."
+    },
+    {
+      "capability": "0072",
+      "family": "0072-omp-session-pin-static-auth-ui",
+      "source": "pi-coding-agent/src/modes/controllers/selector-controller.ts",
+      "evidence": ".retired/11-07-18.18.0-upstream-adoptions/adoptions-18.18.0.md",
+      "contract": "The /session pin auth UI loads without a synchronous require of @oh-my-pi auth modules (upstream async loaders since 18.14.0)."
+    },
+    {
+      "capability": "0079",
+      "family": "family-image-display",
+      "source": "pi-tui/src/chat/tool-execution.ts",
+      "evidence": ".retired/11-07-18.18.0-upstream-adoptions/adoptions-18.18.0.md",
+      "contract": "A sealed tool result is not retired while its Kitty image conversion is pending (upstream isTranscriptBlockPending barrier)."
+    },
+    {
+      "capability": "0062",
+      "family": "family-image-budget-snapcompact",
+      "source": "pi-coding-agent/src/session/session-maintenance.ts",
+      "evidence": ".retired/11-07-18.18.0-upstream-adoptions/adoptions-18.18.0.md",
+      "contract": "A second snapcompact pass is admitted when its priced frames reduce context: upstream credits the standing compaction summary in the reduction baseline and prices frames per reader billing rule."
+    },
+    {
+      "capability": "0038",
+      "family": "family-persistent-prefix-resume",
+      "source": "pi-coding-agent/src/session/date-cwd-reminder.ts",
+      "evidence": ".retired/11-09-0038-upstream-adopted/consumer-proof-0038.md",
+      "contract": "The date/cwd reminder is a journaled placement on the message chain (createSessionDateCwdReminderJournal/renderDateCwdReminder in upstream 18.18.6), so the provider-facing messages[0] stays byte-identical across resume, branch, fork, transfer and subagent revival with the clock moved one day; no local provider tail remains."
+    }
+  ],
+  "companions": [
+    "auth-unlock.ts",
+    "cache-prefix-audit.ts",
+    "context-notes-save-gate.ts",
+    "ctx.ts",
+    "input-translator-extension.ts",
+    "magic-commands.ts",
+    "resume-cache-breakpoint.ts",
+    "subagent-gate.ts",
+    "tasks.ts"
+  ],
+  "retired_companions": [
+    "spec-update-gate.ts",
+    "auto-continue.ts",
+    "context-persist-audit.ts",
+    "jev-memory-gate.ts",
+    "payload-archive.ts",
+    "cron.ts",
+    "turn-timer.ts"
+  ],
+  "native": {
+    "package": "pi-natives-linux-x64",
+    "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-natives-linux-x64/-/pi-natives-linux-x64-18.20.0.tgz",
+    "sha256": "46a6be7c32082b4ae17f7bac3593a5b153453bf5c7eccec0beaa419e02cf7a7d",
+    "files": [
+      {
+        "file": "pi_natives.linux-x64-modern.node",
+        "sha256": "c3ba6d661c0f6c7dc31bd1cdf54b6f60b707d3d7ce94cc6e1b71800768fbbcfb"
+      },
+      {
+        "file": "pi_natives.linux-x64-baseline.node",
+        "sha256": "f834027255aa40eccd402836e7f60b4b12c8c8f8f6ea05f8546193a1acb73872"
+      }
+    ]
+  },
+  "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
+  "candidate_tree_sha256": "deec75557bfda10436957280531a76054296052e33dedd37337d831f7077d725"
+}

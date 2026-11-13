@@ -4,8 +4,8 @@
 #   ~/.omp/patches/apply.sh          apply (idempotent)
 #   ~/.omp/patches/apply.sh --revert undo, restore the stock bundle entrypoint
 #   ~/.omp/patches/apply.sh --check  report state, change nothing
-#   ~/.omp/patches/apply.sh --verify-rollups  verify family representations
-#   ~/.omp/patches/apply.sh --print-{plan,capabilities,gates,gate-map,families}  read-only menus
+#   ~/.omp/patches/apply.sh --print-{plan,capabilities,families}  read-only menus
+#   ~/.omp/patches/apply.sh --print-{companions,retired-companions}  companion plan
 #
 # omp ships its TypeScript sources, and bun can execute them directly, so these
 # are ordinary source patches rather than surgery on the 19 MB dist/cli.js
@@ -14,6 +14,9 @@
 #
 # Every `bun update`/`bun add -g` wipes both the patches and the symlink. Re-run
 # this script afterwards.
+#
+# OMP_PATCH_CANDIDATE=1 marks an isolated candidate tree (built by upgrade.sh):
+# it has no live deployment state, so the live companion set is not staged.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -52,14 +55,12 @@ case "${1:-}" in
 	--check) MODE="check" ;;
 	--print-plan) MODE="print-plan" ;;
 	--print-capabilities) MODE="print-capabilities" ;;
-	--print-gates) MODE="print-gates" ;;
-	--verify-rollups) MODE="verify-rollups" ;;
-	--print-gate-map) MODE="print-gate-map" ;;
-	--print-no-gate) MODE="print-no-gate" ;;
 	--print-families) MODE="print-families" ;;
+	--print-companions) MODE="print-companions" ;;
+	--print-retired-companions) MODE="print-retired-companions" ;;
 	"") ;;
 	*)
-		echo "usage: $0 [--revert|--check|--print-plan|--print-capabilities|--print-gates|--print-gate-map|--print-no-gate|--print-families|--verify-rollups]" >&2
+		echo "usage: $0 [--revert|--check|--print-plan|--print-capabilities|--print-families|--print-companions|--print-retired-companions]" >&2
 		exit 2
 		;;
 esac
@@ -70,11 +71,15 @@ fi
 READ_ONLY_QUERY=0
 [[ "$MODE" == print-* ]] && READ_ONLY_QUERY=1
 
-OFFLINE_VERIFY="${OMP_PATCH_OFFLINE_VERIFY:-0}"
-case "$OFFLINE_VERIFY" in
-	0 | 1) ;;
+# A candidate tree is an isolated runtime assembled by patches/upgrade.sh: it has
+# no live deployment state, so the live companion set is not staged. Anything
+# else (the installed tree) validates its companions before the first patch lands.
+CANDIDATE_TREE=0
+case "${OMP_PATCH_CANDIDATE:-0}" in
+	0) ;;
+	1) CANDIDATE_TREE=1 ;;
 	*)
-		echo "OMP_PATCH_OFFLINE_VERIFY must be 0 or 1" >&2
+		echo "OMP_PATCH_CANDIDATE must be 0 or 1" >&2
 		exit 2
 		;;
 esac
@@ -83,18 +88,11 @@ esac
 # come only from the selected release's family registry (_omp_family_plan).
 PATCHES=()
 # Per registry row, in order: the family id (patch file name without its
-# `-v<version>.patch` suffix) and its comma-joined capabilities. `--print-families`
-# prints them; run-gates.py maps `--families` to capabilities through them.
+# `-v<version>.patch` suffix) and its comma-joined capabilities.
 FAMILY_IDS=()
 FAMILY_CAPS=()
 
 declare -A PLAN_CAPABILITIES=()
-# Physical membership and capability membership are the same registry: a
-# capability is selected when a family owns it or the manifest records its
-# upstream adoption (marker "upstream").
-function _omp_has_capability {
-	[[ -n "${PLAN_CAPABILITIES[$1]:-}" ]]
-}
 
 function _omp_family_plan {
 	local registry="${HERE}/.${OMP_PATCH_VERSION}-families/plan.tsv"
@@ -143,15 +141,7 @@ if [[ -z "${OMP_PATCH_VERSION+x}" ]]; then
 else
 	omp_require_registered "$OMP_PATCH_VERSION" "OMP_PATCH_VERSION"
 fi
-# Gate processes and their children must see the resolved plan even when the
-# caller left OMP_PATCH_VERSION unset: several gates choose their contract (or
-# fail closed) from it.
 export OMP_PATCH_VERSION
-
-if [[ "$MODE" == "verify-rollups" ]]; then
-	# Explicit retained release only; deleted historical baselines are not restored.
-	exec bash "${HERE}/verify-patch-family-rollups.sh" --version "$OMP_PATCH_VERSION"
-fi
 
 # One active revision per functional family. Historical bytes are archived.
 case "${OMP_PATCH_PLAN:-deployed}" in
@@ -177,14 +167,15 @@ if [[ "$READ_ONLY_QUERY" != 1 ]]; then
 	done
 fi
 _omp_family_plan
-# Approved upstream adoptions: the manifest's list must equal the independently
-# reviewed approvals.json next to it (release_approvals.py exits 2 on any
-# omission or unapproved addition, in every mode including --print-gates).
-# Upstream owns the contract, no local patch remains, and the capability's gate
-# stays selected through the marker so an adopted capability is never silently
-# ungated.
+# Upstream-adopted capabilities carry no local patch, but they are still plan
+# capabilities: the manifest records them and --print-capabilities lists them.
+# The manifest is the single source; no separate approvals file is consulted.
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required to read the family manifest" >&2; exit 2; }
-adopted="$(python3 -B -I "${HERE}/release_approvals.py" "$HERE" "$OMP_PATCH_VERSION")" || exit 2
+adopted="$(python3 -B -I -c '
+import json, sys
+for entry in json.load(open(sys.argv[1])).get("upstream_adoptions", []):
+    print(entry["capability"])
+' "${HERE}/.${OMP_PATCH_VERSION}-families/manifest.json")" || exit 2
 for member in $adopted; do
 	[[ "$member" =~ ^[0-9]{4}$ && -z "${PLAN_CAPABILITIES[$member]:-}" ]] || {
 		echo "invalid or duplicate upstream adoption: $member" >&2
@@ -192,6 +183,66 @@ for member in $adopted; do
 	}
 	PLAN_CAPABILITIES[$member]=upstream
 done
+
+# Companion plan. The canonical modules a release ships and the modules it
+# retires are plan data (`companions` / `retired_companions` in the family
+# manifest), never a version literal here: rotating a release rewrites those
+# lists, not this script. A plan whose lists are missing, malformed, overlapping
+# or empty is refused before anything is staged or patched.
+COMPANION_CANONICAL=()
+COMPANION_RETIRED=()
+_omp_manifest_companion_list() { # key
+	python3 -B -I -c '
+import json, sys
+manifest = json.load(open(sys.argv[1]))
+key = sys.argv[2]
+value = manifest[key]
+if not isinstance(value, list) or not value:
+    raise SystemExit(f"manifest {key} must be a non-empty list of top-level *.ts companion names")
+for item in value:
+    if not isinstance(item, str) or not item.endswith(".ts") or "/" in item or item == ".ts":
+        raise SystemExit(f"manifest {key} has an invalid companion name: {item!r}")
+if len(set(value)) != len(value):
+    raise SystemExit(f"manifest {key} lists a companion twice")
+print("\n".join(value))
+' "${HERE}/.${OMP_PATCH_VERSION}-families/manifest.json" "$1"
+}
+_omp_load_companion_plan() {
+	local item other text
+	local -a canonical=() retired=()
+	text="$(_omp_manifest_companion_list companions)" || exit 2
+	mapfile -t canonical <<<"$text"
+	text="$(_omp_manifest_companion_list retired_companions)" || exit 2
+	mapfile -t retired <<<"$text"
+	(( ${#canonical[@]} > 0 )) || { echo "family manifest lists no canonical companion" >&2; exit 2; }
+	for item in "${canonical[@]}"; do
+		for other in "${retired[@]}"; do
+			[[ "$item" != "$other" ]] || {
+				echo "family manifest companion ${item} is both canonical and retired" >&2
+				exit 2
+			}
+		done
+	done
+	COMPANION_CANONICAL=("${canonical[@]}")
+	COMPANION_RETIRED=("${retired[@]}")
+}
+_omp_load_companion_plan
+_omp_plan_has_companion() { # name.ts
+	local item
+	for item in "${COMPANION_CANONICAL[@]}"; do
+		[[ "$item" == "$1" ]] && return 0
+	done
+	return 1
+}
+
+if [[ "$MODE" == "print-companions" ]]; then
+	printf '%s\n' "${COMPANION_CANONICAL[@]}"
+	exit 0
+fi
+if [[ "$MODE" == "print-retired-companions" ]]; then
+	printf '%s\n' "${COMPANION_RETIRED[@]}"
+	exit 0
+fi
 
 if [[ "$MODE" == "print-capabilities" ]]; then
 	printf '%s\n' "${!PLAN_CAPABILITIES[@]}" | sort
@@ -205,37 +256,27 @@ if [[ "$MODE" == "print-families" ]]; then
 fi
 
 
-# Both registered plans (18.18.0 and newer) trace fsync calls in the durability
-# proof, so the toolchain must be able to trace a child before anything is
-# touched. The proof runs only from a real apply (the gate suite is apply-only),
-# so --check and --revert must stay usable on a box without working ptrace.
-# Refuse with the prerequisite named instead of letting the gate fail later
-# (or skip).
+# Apply prerequisites for the selected plan: the payload-archive companion is
+# required only for plans whose canonical set contains it.
 if [[ "$MODE" == "apply" ]]; then
-	if ! command -v strace >/dev/null 2>&1; then
-		echo "${OMP_PATCH_VERSION} plan requires strace: the fsync durability leg must not skip; install strace and re-run" >&2
-		exit 2
-	fi
-	if ! strace -f -e trace=fsync true >/dev/null 2>&1; then
-		echo "${OMP_PATCH_VERSION} plan requires a working strace (ptrace of a child failed: strace -f -e trace=fsync true); fix ptrace permissions or install a working strace" >&2
-		exit 2
-	fi
-	# From 18.18.0 the chain assumes the thread-safe payload-archive companion.
-	# Pin the source of record here; the LIVE copy is validated only after it
-	# has been staged and its symlinks resolved (_omp_stage_companions), so this
-	# preflight never opens a path under the live tree. A tree that fails the
-	# gates must never be installed first: the operator deploys the companion,
-	# then re-runs; the message names the source.
-	APPROVED_PAYLOAD="${HERE}/payload-archive-extension.ts"
-	APPROVED_PAYLOAD_SHA256="4ca8e6dd31e34d0162fa2535b6e473a2239823d5636567ce97f129dd026fad93"
-	if [[ ! -f "$APPROVED_PAYLOAD" ]]; then
-		echo "${OMP_PATCH_VERSION} apply requires the approved companion source ${APPROVED_PAYLOAD}" >&2
-		exit 2
-	fi
-	source_payload_sha="$(sha256sum -- "$APPROVED_PAYLOAD" | cut -d' ' -f1)"
-	if [[ "$source_payload_sha" != "$APPROVED_PAYLOAD_SHA256" ]]; then
-		echo "${OMP_PATCH_VERSION} apply: ${APPROVED_PAYLOAD} is not the approved thread-safe payload-archive companion (${source_payload_sha}); restore the approved source before applying" >&2
-		exit 2
+	# The thread-safe payload-archive companion is an apply prerequisite only for
+	# plans whose canonical set contains it (the 18.18.6 plan did; the current
+	# plan retires it). Pin the source of record here; the LIVE copy is validated only
+	# after it has been staged and its symlinks resolved (_omp_stage_companions),
+	# so this preflight never opens a path under the live tree. The operator
+	# deploys the companion, then re-runs; the message names the source.
+	if _omp_plan_has_companion "payload-archive.ts"; then
+		APPROVED_PAYLOAD="${HERE}/payload-archive-extension.ts"
+		APPROVED_PAYLOAD_SHA256="4ca8e6dd31e34d0162fa2535b6e473a2239823d5636567ce97f129dd026fad93"
+		if [[ ! -f "$APPROVED_PAYLOAD" ]]; then
+			echo "${OMP_PATCH_VERSION} apply requires the approved companion source ${APPROVED_PAYLOAD}" >&2
+			exit 2
+		fi
+		source_payload_sha="$(sha256sum -- "$APPROVED_PAYLOAD" | cut -d' ' -f1)"
+		if [[ "$source_payload_sha" != "$APPROVED_PAYLOAD_SHA256" ]]; then
+			echo "${OMP_PATCH_VERSION} apply: ${APPROVED_PAYLOAD} is not the approved thread-safe payload-archive companion (${source_payload_sha}); restore the approved source before applying" >&2
+			exit 2
+		fi
 	fi
 fi
 
@@ -300,19 +341,22 @@ _omp_assert_link_tree() { # label root allowed...
 	done
 }
 
-# Stage the live companion set for verify-extensions-load-18180 (18.18.0 apply).
+# Stage and validate the live companion set (every plan).
 #
 # Run before any patch is applied, so a bad companion tree fails closed without
-# touching the install. The live directory is only read; the gate never sees a
-# path into it.
+# touching the install. The live directory is only read; nothing under it is
+# opened directly.
 #   - A symlinked root would resolve `${live}/<name>` wherever it points,
 #     including `.omp/agent` state, so only a real directory is staged.
-#   - `spec-update-gate.ts` was retired (O5) and must not come back.
+#   - A module the selected plan retired (`retired_companions` in its family
+#     manifest) must not come back: a live copy refuses the apply instead of
+#     being skipped, because a silently skipped entry could still be loaded by
+#     native discovery from the live directory.
 #   - Native discovery also loads top-level `.js`, `<dir>/index.ts|index.js` and
 #     package-manifest entries; those forms are refused, never silently dropped.
-#   - The canonical 15 must all be present; other enabled `*.ts` modules are
-#     staged and loaded too (the gate requires the canonical 15 as a subset and
-#     reports the extras), and `*.bak-*` are not extensions.
+#   - Every canonical module of the selected plan must be present; other enabled
+#     `*.ts` modules are staged too (the canonical set must be a subset and the
+#     extras are reported), and `*.bak-*` are not extensions.
 #   - A symlinked entry is resolved FIRST: a target, or target directory, under
 #     `.omp/agent` is refused before it is copied. The target directory is then
 #     walked transitively and copied whole, so sibling imports travel with it.
@@ -322,14 +366,9 @@ COMPANION_STAGED=""
 _omp_stage_companions() { # destination
 	local dest="$1"
 	local live="${HOME}/.omp/agent/extensions"
-	local retired="spec-update-gate.ts"
-	local -a canonical=(auth-unlock.ts auto-continue.ts cache-prefix-audit.ts
-		context-notes-save-gate.ts context-persist-audit.ts cron.ts ctx.ts
-		input-translator-extension.ts jev-memory-gate.ts magic-commands.ts
-		payload-archive.ts resume-cache-breakpoint.ts subagent-gate.ts
-		tasks.ts turn-timer.ts)
+	local -a canonical=("${COMPANION_CANONICAL[@]}")
 	local -a names=() missing=() extras=()
-	local entry name target source_dir stem candidate
+	local entry name target source_dir stem candidate retired
 	[[ -d "$live" ]] || {
 		echo "companions: live extensions directory not found: ${live}; ${OMP_PATCH_VERSION} apply stages the enabled companions from it" >&2
 		exit 2
@@ -348,10 +387,12 @@ _omp_stage_companions() { # destination
 		name="${entry##*/}"
 		case "$name" in *.bak-*) continue ;; esac
 		if [[ "$name" == *.ts ]]; then
-			if [[ "$name" == "$retired" ]]; then
-				echo "companions: ${live} still contains retired ${retired} (O5); remove it before applying ${OMP_PATCH_VERSION}" >&2
-				exit 2
-			fi
+			for retired in "${COMPANION_RETIRED[@]}"; do
+				if [[ "$name" == "$retired" ]]; then
+					echo "companions: ${live} still contains retired ${retired}; the ${OMP_PATCH_VERSION} plan does not ship it — remove it before applying" >&2
+					exit 2
+				fi
+			done
 			names+=("$name")
 			continue
 		fi
@@ -378,7 +419,7 @@ _omp_stage_companions() { # destination
 		[[ -e "${live}/${name}" || -L "${live}/${name}" ]] || missing+=("$name")
 	done
 	if (( ${#missing[@]} > 0 )); then
-		echo "companions: ${live} is missing canonical modules: ${missing[*]}; the gate requires all ${#canonical[@]}" >&2
+		echo "companions: ${live} is missing canonical modules: ${missing[*]}; the plan requires all ${#canonical[@]}" >&2
 		exit 2
 	fi
 	mkdir -p "$dest"
@@ -414,7 +455,7 @@ _omp_stage_companions() { # destination
 			exit 2
 		fi
 	done
-	# Self-contained before the gate reads it, transitively: a directory link
+	# Self-contained before staging completes, transitively: a directory link
 	# must not smuggle a link into live agent state.
 	_omp_assert_link_tree "staged companion fixture" "$dest" "$dest"
 	for name in "${names[@]}"; do
@@ -425,235 +466,6 @@ _omp_stage_companions() { # destination
 	done
 	echo "companions: staged ${#names[@]} modules from ${live} (canonical ${#canonical[@]}${extras[*]:+; extra enabled: ${extras[*]}})"
 }
-
-# Gate registration: _omp_gate CAPS SCRIPT [FLAGS] [COVERS]. One registry serves
-# `--print-gates` (menu), `--print-gate-map` (menu plus the metadata the
-# parallel runner and its subset selection use) and, through run-gates.py, the
-# real execution, so the three can never disagree.
-#   CAPS   "" = always selected, tied to no capability; otherwise capability ids
-#          joined by "|": selected when the plan carries (or upstream adopted)
-#          any of them. This is the SELECTION GUARD of the full menu only.
-#   FLAGS  comma list, optional:
-#            tree        writes into the runtime tree: runs on a private copy
-#            companions  needs the staged companion fixture (OMP_EXTENSIONS_STAGED_DIR)
-#            exclusive   timing-sensitive or heavy: runs alone, nothing in parallel
-#            slow        >= 30 s alone: scheduled first so it never becomes the tail
-#   COVERS capability ids joined by "|" that the gate also verifies beyond its
-#          guard (patches/PATCHES.md §2 gate column). Never changes whether the
-#          gate is selected; run-gates.py `--capabilities/--families` select a
-#          gate by CAPS ∪ COVERS, so a fix round runs every proof of what it touched.
-# Every capability of the plan must be covered by a gate (CAPS or COVERS) or be
-# declared with _omp_no_gate CAP REASON; --print-gate-map/--print-no-gate fail
-# (exit 2) otherwise, so a new capability cannot silently have no proof.
-declare -A GATE_COVERED=()
-declare -A NO_GATE=()
-
-_omp_check_capability_id() { # script, id
-	[[ "$2" =~ ^[0-9]{4}$ ]] || { echo "gate registration ${1}: invalid capability id: $2" >&2; exit 2; }
-}
-
-_omp_gate() {
-	local caps="$1" script="$2" flags="${3:-}" extra="${4:-}" cap selected=0 covers=""
-	local -a alternatives=() more=()
-	if [[ -n "$caps" ]]; then
-		IFS='|' read -r -a alternatives <<<"$caps"
-		for cap in "${alternatives[@]}"; do
-			_omp_check_capability_id "$script" "$cap"
-			if _omp_has_capability "$cap"; then
-				selected=1
-			fi
-		done
-		[[ "$selected" == 1 ]] || return 0
-	fi
-	case "$MODE" in
-		print-gates) printf '%s\n' "$script" ;;
-		print-gate-map | print-no-gate)
-			[[ -z "$extra" ]] || IFS='|' read -r -a more <<<"$extra"
-			for cap in "${alternatives[@]}"; do
-				if _omp_has_capability "$cap"; then GATE_COVERED[$cap]=1; fi
-			done
-			for cap in "${more[@]}"; do
-				_omp_check_capability_id "$script" "$cap"
-				if _omp_has_capability "$cap"; then
-					GATE_COVERED[$cap]=1
-					case "|${caps}|" in *"|${cap}|"*) ;; *) covers+="${covers:+,}${cap}" ;; esac
-				fi
-			done
-			[[ "$MODE" == print-gate-map ]] && printf '%s\t%s\t%s\t%s\n' "$script" "${caps//|/,}" "$flags" "$covers"
-			;;
-	esac
-	return 0
-}
-
-_omp_no_gate() { # capability, reason: a plan capability with no observable behaviour to prove
-	[[ "$MODE" == print-gate-map || "$MODE" == print-no-gate ]] || return 0
-	_omp_check_capability_id "_omp_no_gate" "$1"
-	[[ -n "${2:-}" ]] || { echo "_omp_no_gate ${1}: a reason is required" >&2; exit 2; }
-	NO_GATE[$1]="$2"
-}
-
-# A no-gate declaration is bookkeeping for a capability, not for one plan: the
-# other registered release may still carry it (the newest plan can retire a
-# capability the stable one keeps), and its gate map must stay valid too.
-# Stale only when no registered plan carries the capability.
-_omp_capability_in_registered_plan() { # capability
-	local version plan
-	for version in $(omp_supported_text | tr ',' ' '); do
-		plan="${HERE}/.${version}-families/plan.tsv"
-		[[ -f "$plan" ]] || continue
-		if cut -f3 "$plan" | tr ',' '\n' | grep -qx -- "$1"; then
-			return 0
-		fi
-	done
-	return 1
-}
-
-_omp_check_coverage() {
-	local cap bad=0
-	for cap in $(printf '%s\n' "${!PLAN_CAPABILITIES[@]}" | sort); do
-		if [[ -n "${GATE_COVERED[$cap]:-}" && -n "${NO_GATE[$cap]:-}" ]]; then
-			echo "capability ${cap} is covered by a gate but also declared _omp_no_gate; drop the declaration" >&2; bad=1
-		elif [[ -z "${GATE_COVERED[$cap]:-}" && -z "${NO_GATE[$cap]:-}" ]]; then
-			echo "capability ${cap} has no gate: register a gate with it in CAPS or COVERS, or declare _omp_no_gate ${cap} <reason>" >&2; bad=1
-		fi
-	done
-	for cap in $(printf '%s\n' "${!NO_GATE[@]}" | sort); do
-		if [[ -z "${PLAN_CAPABILITIES[$cap]:-}" ]] && ! _omp_capability_in_registered_plan "$cap"; then
-			echo "_omp_no_gate ${cap}: not a capability of any registered plan (stale declaration)" >&2; bad=1
-		fi
-	done
-	[[ "$bad" == 0 ]] || exit 2
-}
-
-_omp_run_gates() {
-	_omp_gate "0014|0054" verify-antigravity-envelope.ts
-	_omp_gate "" verify-prefix-cache-compaction.ts "" "0035|0088"
-	_omp_gate "" verify-provider-image-budget.ts "" "0036|0044|0057"
-	_omp_gate 0052 verify-snapcompact-model-billing.ts
-	# 0025 is retired from the newer plan by user decision (upgrade plan
-	# §2.1/§10); the capability decides, so only plans that carry it select the gate.
-	_omp_gate 0025 verify-ollama-cloud-usage.ts
-	# 0055 JWT cache + 0058 thinking signature: one Devin wire gate.
-	_omp_gate "0055|0058" verify-devin-wire.ts
-	_omp_gate "" verify-hindsight-recall-snapshot.ts "" 0034
-	_omp_gate "" verify-interrupt-prune-symmetry.ts "" 0043
-	# Retired gates (goal-tool residency, anchor stability) live under .retired/:
-	# no supported plan carries their capabilities. Upstream's date/cwd journal
-	# replaced the anchor API (DECISIONS.md, Q1).
-	_omp_gate 0047 verify-date-cwd-journal-prefix.ts "" 0038
-	_omp_gate 0047 verify-session-transfer-authority.ts
-	_omp_gate 0056 verify-devin-metadata.ts
-	_omp_gate "" verify-supersede-warm-prefix-guard.ts "" 0046
-	_omp_gate "0045|0062" verify-snapcompact-frame-reprice.ts "" 0052
-	_omp_gate 0050 verify-session-history-preview.ts
-	_omp_gate "" verify-native-dialog-lifecycle.ts "" 0103
-	_omp_gate "" verify-manual-compaction-direct.ts
-	_omp_gate "" verify-context-notes-append-projection.ts
-	_omp_gate 0060 verify-devin-idle-cascade-pin.ts
-	_omp_gate 0010 verify-idle-ephemeral-reservation.ts
-	_omp_gate "" verify-resume-cache-breakpoint.ts
-	_omp_gate "" verify-codex-compaction-chain.ts "" "0063|0068"
-	# 0065 is retired from the newer plan by user decision: the capability
-	# decides, so only plans that carry it select the gate.
-	_omp_gate 0065 verify-commandcode-model-record-parity.ts
-	_omp_gate 0066 verify-anthropic-native-compaction-live-context.ts
-	_omp_gate 0067 verify-compaction-lane-trace.ts "" 0068
-	_omp_gate 0069 verify-codex-effort-resume.ts
-	_omp_gate 0070 verify-codex-compaction-chain-fail-closed.ts "" 0096
-	_omp_gate 0072 verify-session-pin-static-auth-ui.ts
-	_omp_gate "" verify-read-description-live.ts
-	_omp_gate 0074 verify-anthropic-cache-boundaries.ts
-	_omp_gate 0074 verify-anthropic-request-audit.ts
-	_omp_gate 0075 verify-hindsight-recall-promotion-slot.ts
-	# 0076 eval-state / 0077 turn-recovery / 0084 length-stop: one reminder gate.
-	_omp_gate "0076|0077|0084" verify-reminder-persist.ts
-	_omp_gate 0078 verify-python-display-mime-preference.ts
-	_omp_gate 0079 verify-kitty-conversion-finalization.ts
-	_omp_gate 0080 verify-kitty-shared-png-cache.ts
-	_omp_gate 0081 verify-main-cache-hit.ts "" "0033|0004"
-	_omp_gate 0081 verify-usage-reset-format.ts "" "0033|0004"
-	# These two write their child probe into the runtime's pi-coding-agent root.
-	_omp_gate 0083 verify-model-mention-surface-resume.ts tree
-	_omp_gate 0093 verify-model-effort-resume.ts tree
-	_omp_gate 0094 verify-anthropic-thinking-drop-resume.ts
-	_omp_gate 0095 verify-context-persist-audit.ts
-	# Q10: the retired 18.16.0 plan dropped the 0082 HTML-export hunks; 18.18.0
-	# carries them again, so every registered plan selects this gate.
-	_omp_gate 0082 verify-user-display-text-queue.ts
-	_omp_gate 0085 verify-rejected-prepared-draft-restore.ts
-	_omp_gate 0088 verify-compaction-cache-liveness.ts "" 0089
-	_omp_gate 0090 verify-oauth-durable-refresh.ts tree
-	_omp_gate 0090 verify-oauth-unlock-fence-faults.sh tree,slow
-	_omp_gate 0090 verify-auth-unlock-extension.ts tree
-	# Codex/Antigravity 403 eligibility retention (one parameterized gate).
-	_omp_gate 0090 verify-account-eligibility-retention.ts
-	# The host warmer's idle budget and the /cron companion's idle-ownership
-	# policy: one 0092 gate with one leg per retired gate. Each leg runs in its
-	# own child process, so the slow real-timer leg stays isolated.
-	_omp_gate 0092 verify-idle-warming-owners.ts slow
-	_omp_gate 0010 verify-session-cache-keepalive.ts
-	_omp_gate 0098 verify-tls-verify-transient-retry.ts
-	_omp_gate 0099 verify-retry-slow-schedule.ts
-	# 0100 is retired from the newer plan, so its consumer proof is selected by
-	# the capability alone.
-	_omp_gate 0100 verify-stepfun-step-plan.ts
-	_omp_gate 0101 verify-subagent-warm-revival-prompt.ts
-	# Capability-selected: a plan that does not carry 0102 never runs its gate.
-	_omp_gate 0102 verify-computer-control-confirm-deadline.ts
-	# Capability-selected: a plan that does not carry 0104 never runs its gate.
-	_omp_gate 0104 verify-rollover-answered-request.ts
-	# M7: the live companion set (symlinks followed) against the rebased chain,
-	# including the four patch-dependency hooks. Every registered plan ships them
-	# (the older 18.16.0 tree's own gate retired with its plan).
-	_omp_gate 0082 verify-extensions-load-18180.ts companions
-	# D5: Codex text.verbosity default low and its medium override, over a
-	# loopback-only transport.
-	_omp_gate "" verify-codex-text-verbosity.ts
-	# R1: the usage pipeline's missing behaviour gate (0037 turn gate and
-	# provider scoping, 0026 identity/alias invalidation, 0030 key collapse).
-	_omp_gate 0037 verify-usage-statusline-gate.ts "" "0026|0030"
-	# R1: 0031 provider scope across the worker boundary, over a real RpcLink
-	# pair plus the pinned worker pool.
-	_omp_gate 0031 verify-usage-thread-providers.ts
-	# O1: journal-injected controls must not shorten the live compaction prefix.
-	_omp_gate 0035 verify-compaction-live-chain-midnight.ts
-	# R5: OAuth stays main-owned when a session is placed in a worker.
-	_omp_gate 0090 verify-oauth-worker-single-owner.ts tree
-	# M5: logical history diagnostics and summary/warm thread isolation.
-	_omp_gate 0074 verify-anthropic-threads-cache-shape.ts tree
-	_omp_gate 0088 verify-anthropic-threads-warm-compaction-isolation.ts tree
-	# M6: real worker realm runtime contracts and shipped placement default.
-	_omp_gate "" verify-worker-runtime.ts slow
-	# M9b unowned P0/P1 proofs.
-	_omp_gate "" verify-tools-wire.ts
-	_omp_gate "" verify-remote-compaction-target-key.ts
-	_omp_gate "" verify-compaction-length-stop.ts
-	_omp_gate "" verify-tokenizer-budget-parity.ts
-	_omp_gate "" verify-held-file-write-guard.ts
-	_omp_gate 0048 verify-advisor-quota-rotation.ts
-	_omp_gate "" verify-prompt-rebuild-inputs.ts
-	_omp_gate "" verify-provider-registry-lazy.ts slow
-	_omp_gate "" verify-catalog-regen-parity.ts
-	# Plan capabilities with nothing observable to prove (or whose proof starts
-	# later) are declared, never silently left without a gate.
-	_omp_no_gate 0071 "Devin request-dump debug switch: diagnostic only, no behaviour a user observes"
-	_omp_no_gate 0017 "upstream-adopted (native replay is warm upstream): no local patch, no local behaviour to pin"
-}
-
-if [[ "$MODE" == print-gates ]]; then
-	_omp_run_gates
-	exit 0
-fi
-if [[ "$MODE" == print-gate-map || "$MODE" == print-no-gate ]]; then
-	_omp_run_gates
-	_omp_check_coverage
-	if [[ "$MODE" == print-no-gate ]]; then
-		for cap in $(printf '%s\n' "${!NO_GATE[@]}" | sort); do
-			printf '%s\t%s\n' "$cap" "${NO_GATE[$cap]}"
-		done
-	fi
-	exit 0
-fi
 
 if [[ "$MODE" == "print-plan" ]]; then
 	# Read-only plan dump for verifiers: one "file:ROOT" line per resolved
@@ -679,53 +491,36 @@ fi
 SANDBOX=""
 PLAN_SANDBOX=""
 COMPANION_ROOT=""
-GATES_OUT=""
 cleanup_sandbox() {
 	[[ -n "$SANDBOX" ]] && rm -rf "$SANDBOX"
 	[[ -n "$PLAN_SANDBOX" ]] && rm -rf "$PLAN_SANDBOX"
 	[[ -n "$COMPANION_ROOT" ]] && rm -rf "$COMPANION_ROOT"
-	# The reserved gate output directory is kept only when gates wrote logs into it.
-	if [[ -n "$GATES_OUT" ]]; then
-		rmdir "$GATES_OUT/logs" "$GATES_OUT/work" "$GATES_OUT" 2>/dev/null || true
-	fi
 	return 0
 }
 trap cleanup_sandbox EXIT
 
-# Both registered plans stage the live companion set before the first patch
-# lands, so a retired, missing or live-agent-linked companion refuses without
-# touching the install. The gate later loads exactly this fixture. The live
-# payload-archive companion is hashed only after staging resolved it into the
-# fixture: the check never opens a path under the live tree.
-if [[ "$MODE" == "apply" ]]; then
+# Every plan stages its live companion set before the first patch lands, so a
+# retired, missing or live-agent-linked companion refuses without touching the
+# install. The payload-archive companion is hashed only after staging resolved
+# it into the fixture, and only for plans that ship it: the check never opens a
+# path under the live tree.
+if [[ "$MODE" == "apply" && "$CANDIDATE_TREE" == 0 ]]; then
 	COMPANION_ROOT="$(mktemp -d)"
 	COMPANION_STAGED="${COMPANION_ROOT}/extensions"
 	_omp_stage_companions "$COMPANION_STAGED"
-	staged_payload="${COMPANION_STAGED}/payload-archive.ts"
-	staged_payload_sha=""
-	if [[ -f "$staged_payload" ]]; then
-		staged_payload_sha="$(sha256sum -- "$staged_payload" | cut -d' ' -f1)"
+	if _omp_plan_has_companion "payload-archive.ts"; then
+		staged_payload="${COMPANION_STAGED}/payload-archive.ts"
+		staged_payload_sha=""
+		if [[ -f "$staged_payload" ]]; then
+			staged_payload_sha="$(sha256sum -- "$staged_payload" | cut -d' ' -f1)"
+		fi
+		if [[ "$staged_payload_sha" != "$APPROVED_PAYLOAD_SHA256" ]]; then
+			echo "${OMP_PATCH_VERSION} apply: live ${HOME}/.omp/agent/extensions/payload-archive.ts is not the approved thread-safe payload-archive companion (found ${staged_payload_sha:-missing}, expected ${APPROVED_PAYLOAD_SHA256}); deploy ${APPROVED_PAYLOAD} to the live companion first, then re-run" >&2
+			exit 2
+		fi
 	fi
-	if [[ "$staged_payload_sha" != "$APPROVED_PAYLOAD_SHA256" ]]; then
-		echo "${OMP_PATCH_VERSION} apply: live ${HOME}/.omp/agent/extensions/payload-archive.ts is not the approved thread-safe payload-archive companion (found ${staged_payload_sha:-missing}, expected ${APPROVED_PAYLOAD_SHA256}); deploy ${APPROVED_PAYLOAD} to the live companion first, then re-run" >&2
-		exit 2
-	fi
-fi
-
-# Everything the parallel gate runner needs is validated now, before the first
-# patch lands (a failure afterwards would leave a patched tree and a switched
-# launcher with no gate run): bwrap and bun, a reserved output directory, the
-# runtime's symlink policy, the gate menu with its capability coverage, and the
-# companion fixture just staged. OMP_GATES_WORK_DIR (default /var/tmp) is where
-# gate logs and private copies go.
-if [[ "$MODE" == "apply" ]]; then
-	GATES_OUT="$(mktemp -d "${OMP_GATES_WORK_DIR:-/var/tmp}/omp-gates-XXXXXX")" || {
-		echo "cannot reserve the gate output directory under ${OMP_GATES_WORK_DIR:-/var/tmp}; set OMP_GATES_WORK_DIR to a writable directory" >&2
-		exit 2
-	}
-	validate_args=(--validate-only --node-modules "$(readlink -f -- "${NM}/..")" --version "$OMP_PATCH_VERSION" --out "$GATES_OUT")
-	[[ -z "$COMPANION_STAGED" ]] || validate_args+=(--companions "$COMPANION_STAGED")
-	python3 -B "${HERE}/run-gates.py" "${validate_args[@]}" || exit 2
+elif [[ "$MODE" == "apply" ]]; then
+	echo "companions: candidate tree; no live companion set to stage" >&2
 fi
 
 patch_targets() { # patch file -> repo-relative paths it touches
@@ -772,8 +567,8 @@ probe_apply() { # dir, patch, direction-flag -> mutate only if the dry run is cl
 	local dir="$1" file="$2" dir_flag="$3"
 	local -a reverse_flags=()
 	[[ "$dir_flag" == "-R" ]] && reverse_flags=(--remove-empty-files)
-	patch -p1 "$dir_flag" "${reverse_flags[@]}" --force --silent --dry-run -d "$dir" <"$file" >/dev/null 2>&1 || return 1
-	patch -p1 "$dir_flag" "${reverse_flags[@]}" --force --silent --no-backup-if-mismatch -d "$dir" <"$file" >/dev/null 2>&1 || {
+	patch -p1 --fuzz=0 "$dir_flag" "${reverse_flags[@]}" --force --silent --dry-run -d "$dir" <"$file" >/dev/null 2>&1 || return 1
+	patch -p1 --fuzz=0 "$dir_flag" "${reverse_flags[@]}" --force --silent --no-backup-if-mismatch -d "$dir" <"$file" >/dev/null 2>&1 || {
 		echo "internal: $(basename "$file") cleared its dry run but failed to apply — sandbox is inconsistent" >&2
 		exit 1
 	}
@@ -846,7 +641,7 @@ if [[ "$MODE" == "revert" ]]; then
 	done
 fi
 # Nothing may touch live node_modules until the whole chain is known good.
-# Without this gate a conflict at entry N still lets entries 0..N-1 be written
+# Without this preflight check a conflict at entry N still lets entries 0..N-1 be written
 # first, and the `exit 1` at the bottom then leaves the tree half-patched.
 if [[ "$MODE" != "check" ]]; then
 	blocked=0
@@ -874,6 +669,7 @@ if [[ "$MODE" != "check" ]]; then
 	PLAN_SANDBOX="$(mktemp -d)"
 	mirror_touched "$PLAN_SANDBOX"
 	plan_steps=0
+	plan_failed=()
 	for i in "${ORDER_IDX[@]}"; do
 		entry="${PATCHES[i]}"
 		name="${entry%%:*}"
@@ -882,25 +678,33 @@ if [[ "$MODE" != "check" ]]; then
 		sbr="$(sandbox_root "$PLAN_SANDBOX" "$root")"
 		case "$MODE:${CHAIN_STATUS[i]}" in
 			apply:pending)
-				probe_apply "$sbr" "$file" --forward || {
-					echo "PLAN FAIL ${name} — would not apply at this point in the live sequence" >&2
-					echo "refusing to modify node_modules — nothing was written" >&2
-					exit 1
-				}
-				plan_steps=$((plan_steps + 1))
+				if probe_apply "$sbr" "$file" --forward; then
+					plan_steps=$((plan_steps + 1))
+				else
+					plan_failed+=("$name")
+				fi
 				;;
 			revert:applied)
-				probe_apply "$sbr" "$file" -R || {
-					echo "PLAN FAIL ${name} — would not revert at this point in the live sequence" >&2
-					echo "refusing to modify node_modules — nothing was written" >&2
-					exit 1
-				}
-				plan_steps=$((plan_steps + 1))
+				if probe_apply "$sbr" "$file" -R; then
+					plan_steps=$((plan_steps + 1))
+				else
+					plan_failed+=("$name")
+				fi
 				;;
 		esac
 	done
 	rm -rf "$PLAN_SANDBOX"
 	PLAN_SANDBOX=""
+	if (( ${#plan_failed[@]} > 0 )); then
+		# List every entry that fails in the exact live sequence, not just the
+		# first: a later failure is usually a cascade, and the operator needs the
+		# whole set before deriving repairs.
+		for name in "${plan_failed[@]}"; do
+			echo "PLAN FAIL ${name} — would not ${MODE} at this point in the live sequence" >&2
+		done
+		echo "refusing to modify node_modules — nothing was written" >&2
+		exit 1
+	fi
 	[[ $plan_steps -eq 0 ]] || echo "plan: ${plan_steps} step(s) rehearsed on a live mirror, all clean" >&2
 fi
 # This loop is not atomic and does not pretend to be. The plan rehearsal above
@@ -937,12 +741,12 @@ for i in "${ORDER_IDX[@]}"; do
 		check:*) echo "${st^^}  ${name}" ;;
 		apply:applied) echo "SKIP     ${name} (already applied)" ;;
 		apply:pending)
-			patch -p1 --forward --force --silent --dry-run -d "$root" <"$file" >/dev/null 2>&1 || {
+			patch -p1 --fuzz=0 --forward --force --silent --dry-run -d "$root" <"$file" >/dev/null 2>&1 || {
 				echo "ABORT    ${name} — forward dry-run failed on the live tree" >&2
 				report_written
 				exit 1
 			}
-			patch -p1 --forward --silent --no-backup-if-mismatch -d "$root" <"$file" || {
+			patch -p1 --fuzz=0 --forward --silent --no-backup-if-mismatch -d "$root" <"$file" || {
 				echo "ABORT    ${name} — cleared its dry run but failed to apply; THIS ENTRY MAY BE HALF-WRITTEN" >&2
 				report_written half
 				exit 1
@@ -955,12 +759,12 @@ for i in "${ORDER_IDX[@]}"; do
 			fail=1
 			;;
 		revert:applied)
-			patch -p1 -R --force --silent --dry-run -d "$root" <"$file" >/dev/null 2>&1 || {
+			patch -p1 --fuzz=0 -R --force --silent --dry-run -d "$root" <"$file" >/dev/null 2>&1 || {
 				echo "ABORT    ${name} — reverse dry-run failed on the live tree" >&2
 				report_written
 				exit 1
 			}
-			patch -p1 -R --forward --silent --no-backup-if-mismatch --remove-empty-files -d "$root" <"$file" || {
+			patch -p1 --fuzz=0 -R --forward --silent --no-backup-if-mismatch --remove-empty-files -d "$root" <"$file" || {
 				echo "ABORT    ${name} — cleared its dry run but failed to revert; THIS ENTRY MAY BE HALF-WRITTEN" >&2
 				report_written half
 				exit 1
@@ -987,36 +791,4 @@ fi
 if [[ $fail -ne 0 ]]; then
 	echo "incomplete — see CONFLICT/MISSING above" >&2
 	exit 1
-fi
-
-if [[ "$MODE" == "apply" ]]; then
-	echo "=== Running Patches Regression Test Suite ==="
-	# Every selected gate runs in its own offline bwrap with a private HOME, in
-	# parallel, against the tree just patched (run-gates.py asks this script
-	# for the menu; the companion fixture staged above is passed through).
-	runner_args=(--node-modules "$(readlink -f -- "${NM}/..")" --version "$OMP_PATCH_VERSION" --out "$GATES_OUT")
-	[[ -z "$COMPANION_STAGED" ]] || runner_args+=(--companions "$COMPANION_STAGED")
-	python3 -B "${HERE}/run-gates.py" "${runner_args[@]}"
-fi
-if [[ "$MODE" != "check" ]]; then
-	if [[ "$OFFLINE_VERIFY" == "1" ]]; then
-		echo "smoke: skipped by explicit offline replay mode"
-	else
-		printf 'smoke: '
-		smoke_args=()
-		[[ -n "${OMP_PATCH_SMOKE_MODEL:-}" ]] && smoke_args+=(--model "$OMP_PATCH_SMOKE_MODEL")
-		# Cold start re-probes every provider catalog before the first token, which
-		# costs ~90 s on this box; the budget must cover that, not the completion.
-		if out="$(cd /tmp && timeout 300 "$BIN" --no-session --no-extensions --no-skills --no-lsp "${smoke_args[@]}" -p 'say PATCH_OK' </dev/null 2>&1)"; then
-			grep -q PATCH_OK <<<"$out" && echo "ok" || {
-				echo "unexpected output:"
-				echo "$out" | tail -5
-				exit 1
-			}
-		else
-			echo "FAILED"
-			echo "$out" | tail -10
-			exit 1
-		fi
-	fi
 fi

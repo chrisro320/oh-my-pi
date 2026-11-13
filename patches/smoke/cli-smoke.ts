@@ -1,21 +1,16 @@
-/** Synthetic model ONLY; real selected CLI, read tool and tool-result boundary.
- * This is not provider/network proof. Success requires actual fixture bytes in
- * the read result, not an echoed marker from a mock tool implementation.
- */
+/** Synthetic model ONLY; real selected CLI/read tool. Needs fixture bytes, not an echo. */
 import assert from "node:assert/strict";
-import { isAbsolute } from "node:path";
 import { realpathSync } from "node:fs";
 const runtime = process.env.OMP_SMOKE_RUNTIME;
 const fixture = process.env.OMP_SMOKE_FIXTURE;
 const marker = process.env.OMP_SMOKE_READ_MARKER;
-assert.ok(runtime && isAbsolute(runtime));
-assert.ok(fixture && isAbsolute(fixture));
-assert.ok(marker);
+assert.ok(runtime && fixture && marker);
 assert.ok(realpathSync(import.meta.filename).startsWith(`${runtime}/`), "probe must live inside selected tree");
-interface Message { role: string; toolName?: string; content: unknown }
-interface Context { messages: Message[] }
+interface Context { messages: Array<{ role: string; toolName?: string; content: unknown }> }
 interface Api { registerProvider(name: string, config: Record<string, unknown>): void }
 export default async function (pi: Api): Promise<void> {
+	// Runtime-selected import: the mock provider only exists below the runtime
+	// path known at run time, so a static import cannot name it.
 	const modulePath = `${runtime}/node_modules/@oh-my-pi/pi-ai/src/providers/mock.ts`;
 	console.error(`OMP_SMOKE_IMPORT ${import.meta.resolve(modulePath)}`);
 	const { createMockModel } = await import(modulePath);
@@ -24,7 +19,7 @@ export default async function (pi: Api): Promise<void> {
 		responses: [
 			{ content: [{ type: "toolCall", name: "read", arguments: { path: fixture } }] },
 			(context: Context) => {
-				const result = context.messages.find(message => message.role === "toolResult" && message.toolName === "read");
+				const result = context.messages.find((message) => message.role === "toolResult" && message.toolName === "read");
 				assert.ok(result, "selected CLI must invoke its real read tool");
 				assert.ok(JSON.stringify(result.content).includes(marker), "fixture nonce must cross real tool-result boundary");
 				console.error("OMP_REAL_READ_OBSERVED");

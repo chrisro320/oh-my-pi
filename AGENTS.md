@@ -1,48 +1,50 @@
 # Repository Guidelines
 
 ## Project Overview
-Maintain patch families, companion extensions, and verification tooling for `@oh-my-pi/omp`. This is not the upstream application checkout: application sources belong to external `node_modules/@oh-my-pi/*` packages.
+Maintain patch families, companion extensions, core checks, and release tooling for `@oh-my-pi/omp`. This is not the upstream application checkout: application sources belong to external `node_modules/@oh-my-pi/*` packages.
 
 ## Architecture & Data Flow
-`patches/versions.json` selects a family plan → ordered diffs target upstream package roots → sandboxed gates verify the candidate → release tooling stages the runtime and ledger. Companion extensions are deployed separately from the patch chain.
-`apply.sh` owns plan resolution and the gate menu; `run-gates.py` consumes that menu rather than maintaining another list. Family replay independently uses pinned upstream archives.
+`patches/versions.json` names the one supported plan → `patches/.<version>-families/` orders diffs and pins archives → `patches/upgrade.sh` assembles a pristine runtime, applies the plan, links the patched CLI, runs the sandboxed smoke and the core checks, and optionally publishes. `apply.sh` owns plan resolution, chain status and companion staging; `publish-release.py` owns the immutable release closure. Companion extensions are deployed separately from the patch chain.
 
 ## Key Directories
-- `patches/.<version>-families/`: `plan.tsv` orders patches and package roots; `manifest.json` pins archives and family digests; `approvals.json` records upstream adoptions.
-- `patches/*-extension.ts`: companion sources, such as `cron-extension.ts` mirrored as `cron.ts` in the extension directory. `verify-*` files are gates, not application modules.
-- `patches/native/<version>/`: overlay recipes and Rust source diffs; `patches/.retired/` is historical evidence, not an active plan.
-- `.tasks/`: planned-work records managed with the `tasks` skill; keep task state out of this guide.
+- `patches/.<version>-families/`: `plan.tsv` orders patches and package roots; `manifest.json` pins archives, families, companions and the candidate digest.
+- `patches/checks/`: one file per core check, each ≤ 90 lines; run against a runtime's `node_modules` by `upgrade.sh`.
+- `patches/smoke/`: four sandboxed acceptance checks (`version`, `cli-read`, `native-ipc`, `bound-controller`) and their JSON receipt.
+- `patches/*-extension.ts`: companion sources, such as `cron-extension.ts` mirrored as `cron.ts` in the extension directory.
+- `patches/.retired/`: historical evidence; not an active plan and excluded from release copies.
 
 ## Development Commands
-Use a registered `VERSION`, a prepared `RUNTIME` root, disposable `WORK`/`OUT` directories, and `OVERLAY=patches/native/$VERSION/overlay.json`.
+Use the registered `VERSION`; `upgrade.sh` keeps everything under `/var/tmp/omp-upgrade-<version>/`.
 
 | Purpose | Command |
 |---|---|
-| Inspect the selected plan; no patch application | `OMP_PATCH_VERSION="$VERSION" bash patches/apply.sh --print-plan` |
-| Build native addons into scratch output | `bash patches/native/build-natives.sh "$WORK" "$OUT" "$OVERLAY"` |
-| Run one behavioral gate | `python3 patches/run-gates.py --node-modules "$RUNTIME/node_modules" --gates verify-main-cache-hit` |
-| Static checks | `python3 patches/verify-no-version-literals.py` and `python3 patches/verify-gate-coverage.py` |
-| Run the prepared CLI | `bun "$RUNTIME/node_modules/@oh-my-pi/pi-coding-agent/src/cli.ts" --help` |
+| Upgrade end to end, stop before install | `bash patches/upgrade.sh "$VERSION"` |
+| Upgrade and publish | `bash patches/upgrade.sh "$VERSION" --install` |
+| Inspect the plan; no patch application | `OMP_PATCH_VERSION="$VERSION" bash patches/apply.sh --print-plan` |
+| Report the installed tree's chain state | `OMP_PATCH_VERSION="$VERSION" bash patches/apply.sh --check` |
+| Run the four smoke checks on a candidate | `python3 patches/smoke/run-sandbox-smoke.py --runtime "$RUNTIME" --ledger patches --out /var/tmp/smoke.json` |
+| Run the patched CLI | `bun "$RUNTIME/node_modules/@oh-my-pi/pi-coding-agent/src/cli.ts" --help` |
 
-There is no repository-wide build, lint, or typecheck script. Use the native recipe and targeted checks above; upstream-only build commands require an exported upstream tree. Deployment commands belong in the runbook, not routine verification.
+There is no repository-wide build, lint, or typecheck script. `upgrade.sh` performs the only build (`bun build src/cli.ts`) and every acceptance step. Deployment commands belong in the runbook, not routine verification.
 
 ## Code Conventions & Common Patterns
-- Match the touched file: TypeScript generally uses tabs and double quotes; Python uses four-space indentation and `snake_case`; Bash drivers use `set -euo pipefail`. Gates use `verify-<topic>` names; patch capability IDs have four digits.
+- Match the touched file: TypeScript generally uses tabs and double quotes; Python uses four-space indentation and `snake_case`; Bash drivers use `set -euo pipefail`. Patch capability IDs have four digits.
+- A core check is `patches/checks/<name>.ts`: `bun <check> <node_modules-dir>`, exit 0 with `PASS <name>`, or exit 1 with `FAIL <name>: <reason>`. Import omp by absolute runtime path (dynamic `import()`), never through this repo or the global install.
 - Extensions receive `ExtensionAPI` through an exported factory and register hooks, commands, or tools there. Keep mutable state factory-local; there is no dependency-injection container or shared application store.
 - Async lifecycle work uses `AbortController`/composed signals plus generation checks to reject stale completions. Keep activation/protocol failures explicit; only best-effort diagnostic hooks suppress errors. Error classes are module-specific, not a global hierarchy.
 - Rebase shared-file families in `plan.tsv` order: later hunks depend on earlier output. Use the language-specific version-registry helper instead of another supported-version list.
 
 ## Important Files
-- `patches/apply.sh`: maintenance controller; `patches/publish-release.py`: release CLI; `patches/verify-release-family-plan.py`: independent replay verifier.
-- [PATCHES.md](patches/PATCHES.md): capability ownership and gate map. [DEPLOYMENT-RUNBOOK.md](patches/DEPLOYMENT-RUNBOOK.md): candidate, native, smoke, and publication procedures.
+- `patches/upgrade.sh`: one-command upgrade; `patches/apply.sh`: plan controller; `patches/publish-release.py`: release CLI.
+- [PATCHES.md](patches/PATCHES.md): capability ownership and companions. [DEPLOYMENT-RUNBOOK.md](patches/DEPLOYMENT-RUNBOOK.md): upgrade, patch-failure, install, DB backup and rollback procedures.
 - [DECISIONS.md](DECISIONS.md) owns lasting product choices; [.tasks/lessons.md](.tasks/lessons.md) owns recurring pitfalls. Read the applicable source instead of copying either into this guide.
 
 ## Runtime/Tooling Preferences
-Use Bun for TypeScript gates/runtime scripts, Python 3 for Python tools, and Bash with Linux utilities. There is no root package manifest or package-manager install step; do not invent npm scripts or substitute Node for Bun-dependent gates.
-Gate execution requires `bwrap`. Native builds additionally require Git, Cargo, CMake, and the recipe's pinned Rust toolchain; the build script uses locked dependencies and produces baseline/modern x64 addons. Offline native builds use `OMP_NATIVE_UPSTREAM_GIT` and `OMP_NATIVE_OFFLINE=1`.
+Use Bun for TypeScript runtime scripts, Python 3 for Python tools, and Bash with Linux utilities. There is no root package manifest or global install step; `upgrade.sh` writes its own runtime `package.json` under `/var/tmp` and installs exact `@oh-my-pi` versions there. Sandboxed runs require `bwrap`; checks and smoke run under `--unshare-net` with private HOME/TMPDIR.
 
 ## Testing & QA
-- Tests are standalone `verify-*` programs, commonly using `node:assert/strict`, not a shared Jest/Vitest suite. Coverage is capability/behavior based, not a percentage target; new behavioral gate legs need a fault control that makes them fail.
-- Select affected gates with `--gates`, `--families`, or `--capabilities`; selectors are unioned, and no selector means the full menu. Add `--list` to inspect without running. Gates flagged for companions require a staged `--companions` fixture.
-- The runner provides offline sandboxes, private HOME/XDG/TMPDIR, and protected runtime inputs. Put `--out` evidence outside `/tmp` (normally `/var/tmp`); do not bypass isolation with live credentials.
-- Replay with `python3 patches/verify-release-family-plan.py --version "$VERSION" --tgz-cache "$TGZ_CACHE"` using a pinned archive cache: acceptance requires zero-fuzz forward replay, reversal to pristine, and an identical second replay.
+- Acceptance is: the patches apply to a pristine runtime with zero fuzz, the patched CLI bundles and starts, and the core customizations still work. Upstream bugs and edge cases are out of scope.
+- Core behavior lives in `patches/checks/*.ts` (≤ 90 lines each); `upgrade.sh` step g runs every one and fails the upgrade on any failure. A check must pass on the patched runtime and fail on the pristine target version.
+- `patches/smoke/` proves version output, a real CLI read, native IPC/broker, and `apply.sh --check` (all `APPLIED`, source link last) inside private copies of runtime and ledger.
+- Isolation is not optional: no network, no real credentials, no real `$HOME`, no live agent data. Write evidence outside `/tmp` (normally `/var/tmp`).
+- The old per-gate verification suite was deleted (Git history keeps it); do not reintroduce a second verification convention.

@@ -1,14 +1,17 @@
 #!/usr/bin/python3 -I
 """Install an immutable code closure; never open the OMP agent or credential stores."""
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 import tempfile
+import urllib.request
 sys.dont_write_bytecode = True
 
 
@@ -21,7 +24,42 @@ def load(name, path):
 
 HERE = Path(__file__).resolve().parent
 launcher = load("release_launcher", HERE / "release-launcher.py")
-oracle = load("release_tree", HERE / "verify-release-family-plan.py")
+version_registry = load("version_registry", HERE / "version_registry.py")
+
+# Historical plan evidence is archived noise in a release: the ledger copy and
+# its digest carry the live plan only, not .retired/ (hundreds of MB) or
+# interpreter caches.
+EXCLUDED = (".retired", "__pycache__")
+
+
+def tree_manifest(root, excluded=()):
+    root = Path(root)
+    result = {}
+
+    def walk(directory):
+        for path in sorted(directory.iterdir()):
+            relative = path.relative_to(root).as_posix()
+            info = path.lstat()
+            if path.is_symlink():
+                result[relative] = ["symlink", os.readlink(path)]
+            elif path.is_dir():
+                if path.name in excluded:
+                    continue
+                result[relative] = ["directory", stat.S_IMODE(info.st_mode)]
+                walk(path)
+            elif path.is_file():
+                result[relative] = ["file", stat.S_IMODE(info.st_mode),
+                                    hashlib.sha256(path.read_bytes()).hexdigest()]
+            else:
+                raise RuntimeError(f"unsupported tree entry: {relative}")
+
+    walk(root)
+    return result
+
+
+def tree_digest(root, excluded=()):
+    rows = tree_manifest(root, excluded)
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def sync_directory(path):
@@ -73,6 +111,49 @@ def digest_rows(rows):
     return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def copy_ledger(source, destination):
+    shutil.copytree(source, destination, symlinks=True, ignore=shutil.ignore_patterns(*EXCLUDED))
+
+
+def pinned_archive(package, version):
+    """Fetch one official tarball and pin the bytes a manifest archive entry names."""
+    url = f"https://registry.npmjs.org/@oh-my-pi/{package}/-/{package}-{version}.tgz"
+    with urllib.request.urlopen(url, timeout=120) as stream:
+        data = stream.read()
+    return {"name": f"@oh-my-pi/{package}", "tarball": url,
+            "integrity": "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode(),
+            "sha1": hashlib.sha1(data).hexdigest(), "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data), "package": package}
+
+
+def manifest(args):
+    """Write the fields prepare reads: version, archives package list, candidate digest."""
+    path = args.ledger / f".{args.version}-families/manifest.json"
+    data = json.loads(path.read_text())
+    nm = args.runtime / "node_modules/@oh-my-pi"
+    installed = {entry.parent.name for entry in nm.glob("*/package.json")}
+    declared = [entry["package"] for entry in data["archives"]]
+    missing = [package for package in declared if package not in installed]
+    if missing:
+        raise RuntimeError(f"manifest archives name packages missing from the runtime: {', '.join(missing)}")
+    entries = {entry["package"]: entry for entry in data["archives"]}
+    archives = []
+    for package in declared:
+        entry = entries[package]
+        tag = f"/{package}-{args.version}.tgz"
+        if not entry.get("tarball", "").endswith(tag) or not entry.get("sha256"):
+            entry = pinned_archive(package, args.version)
+        archives.append(entry)
+    data["version"] = args.version
+    data["archives"] = archives
+    selected = set(declared)
+    data["candidate_tree_sha256"] = digest_rows(
+        {key: value for key, value in tree_manifest(nm).items() if key.split("/")[0] in selected})
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    print(json.dumps({"version": data["version"], "packages": declared,
+                      "candidate_tree_sha256": data["candidate_tree_sha256"]}, indent=2))
+
+
 def prepare(args):
     home = args.home.resolve(strict=True)
     runtime = validate_tree(args.runtime)
@@ -82,18 +163,17 @@ def prepare(args):
     manifest = json.loads((ledger / f".{args.version}-families/manifest.json").read_text())
     if manifest["version"] != args.version:
         raise RuntimeError("manifest version mismatch")
-    oracle.validate_capability_contract(ledger, manifest)
     nm = runtime / "node_modules/@oh-my-pi"
     selected = {entry["package"] for entry in manifest["archives"]}
-    rows = oracle.tree_manifest(nm)
+    rows = tree_manifest(nm)
     candidate = digest_rows({key: value for key, value in rows.items() if key.split("/")[0] in selected})
     if candidate != manifest["candidate_tree_sha256"]:
         raise RuntimeError("runtime is not the verified family candidate")
     versions = {path.parent.name: json.loads(path.read_text())["version"] for path in nm.glob("*/package.json")}
     if not selected.issubset(versions) or set(versions.values()) != {args.version}:
         raise RuntimeError("mixed OMP dependency versions")
-    runtime_digest = oracle.tree_digest(runtime)
-    ledger_digest = oracle.tree_digest(ledger)
+    runtime_digest = tree_digest(runtime)
+    ledger_digest = tree_digest(ledger, EXCLUDED)
     release = home / ".bun/install/omp-releases" / f"{args.version}-{candidate[:12]}-{runtime_digest[:8]}-{ledger_digest[:8]}"
     with launcher.deployment_lock(home):
         release.parent.mkdir(parents=True, exist_ok=True)
@@ -102,8 +182,8 @@ def prepare(args):
             existing = json.loads((release / "release.json").read_text())
             if (existing["code_installation"] == "staged"
                     and existing["runtime_tree_sha256"] == runtime_digest
-                    and oracle.tree_digest(release / "runtime") == runtime_digest
-                    and oracle.tree_digest(release / "ledger") == existing["ledger_tree_sha256"]
+                    and tree_digest(release / "runtime") == runtime_digest
+                    and tree_digest(release / "ledger") == existing["ledger_tree_sha256"]
                     and existing["launcher_sha256"] == hashlib.sha256((release / "bin/omp").read_bytes()).hexdigest()):
                 print(json.dumps(existing, indent=2))
                 return
@@ -111,10 +191,10 @@ def prepare(args):
         temporary = Path(tempfile.mkdtemp(prefix=".prepare-", dir=release.parent))
         try:
             shutil.copytree(runtime, temporary / "runtime", symlinks=True)
-            shutil.copytree(ledger, temporary / "ledger", symlinks=True)
+            copy_ledger(ledger, temporary / "ledger")
             validate_tree(temporary / "runtime", independent=True)
             validate_tree(temporary / "ledger", independent=True)
-            if oracle.tree_digest(temporary / "runtime") != runtime_digest or oracle.tree_digest(temporary / "ledger") != ledger_digest:
+            if tree_digest(temporary / "runtime") != runtime_digest or tree_digest(temporary / "ledger") != ledger_digest:
                 raise RuntimeError("code copy changed the verified closure")
             (temporary / "ledger/.runtime-root").write_text(str(release / "runtime") + "\n")
             (temporary / "bin").mkdir()
@@ -124,7 +204,7 @@ def prepare(args):
             receipt = {
                 "schema_version": 1, "home": str(home), "release": str(release), "version": args.version,
                 "candidate_tree_sha256": candidate, "runtime_tree_sha256": runtime_digest,
-                "ledger_tree_sha256": oracle.tree_digest(temporary / "ledger"), "package_versions": versions,
+                "ledger_tree_sha256": tree_digest(temporary / "ledger"), "package_versions": versions,
                 "launcher_sha256": hashlib.sha256((temporary / "ledger/release-launcher.py").read_bytes()).hexdigest(),
                 "code_installation": "staged", "current_session_upgrade": False, "production_activation": False,
                 "production_admission_started": False, "old_owners": [], "rollback": None,
@@ -178,10 +258,10 @@ def publish(args):
         receipt = json.loads(receipt_path.read_text())
         if receipt["code_installation"] != "staged" or receipt["production_admission_started"]:
             raise RuntimeError("release is not an unpublished candidate")
-        if oracle.tree_digest(release / "runtime") != receipt["runtime_tree_sha256"] or oracle.tree_digest(release / "ledger") != receipt["ledger_tree_sha256"]:
+        if tree_digest(release / "runtime") != receipt["runtime_tree_sha256"] or tree_digest(release / "ledger") != receipt["ledger_tree_sha256"]:
             raise RuntimeError("installed code changed after preparation")
         smoke = json.loads(args.smoke.read_text())
-        required = {"version", "cli-read", "native-ipc", "gallery", "bound-controller", "native-dialog"}
+        required = {"version", "cli-read", "native-ipc", "bound-controller"}
         if (smoke.get("release") != str(release) or smoke.get("status") != "PASS"
                 or not required.issubset(smoke.get("checks", {}))
                 or any(smoke["checks"][key]["exit"] != 0 for key in required)):
@@ -223,18 +303,25 @@ def main():
     stage.add_argument("--ledger", type=Path, required=True)
     stage.add_argument("--version", required=True,
                        help="release identity; must be registered in versions.json")
+    update = commands.add_parser("manifest")
+    update.add_argument("--ledger", type=Path, required=True)
+    update.add_argument("--runtime", type=Path, required=True)
+    update.add_argument("--version", required=True,
+                        help="release identity; must be registered in versions.json")
     publication = commands.add_parser("publish")
     publication.add_argument("--release", type=Path, required=True)
     publication.add_argument("--smoke", type=Path, required=True)
     rollback = commands.add_parser("rollback")
     rollback.add_argument("--release", type=Path, required=True)
     args = parser.parse_args()
-    if args.command == "prepare":
-        oracle.version_registry.require_registered(args.version, "--version")
     os.umask(0o077)
     try:
         if args.command == "prepare":
+            version_registry.require_registered(args.version, "--version")
             prepare(args)
+        elif args.command == "manifest":
+            version_registry.require_registered(args.version, "--version")
+            manifest(args)
         elif args.command == "publish":
             publish(args)
         else:

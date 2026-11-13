@@ -1,0 +1,82 @@
+--- a/pi-tui/src/status-line/segments.ts
++++ b/pi-tui/src/status-line/segments.ts
+@@ -1217,18 +1217,18 @@
+ }
+ 
+ function formatUsageReset(value: number, unit: "m" | "h"): string {
+-	if (unit === "m") {
+-		// Short-window reset timers retain minute precision.
+-		if (value < 60) return `${value}m`;
+-		const hours = Math.floor(value / 60);
+-		const mins = value % 60;
+-		return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+-	}
+-	// total hours (7d window: max 168)
+-	if (value < 24) return `${value}h`;
+-	const days = Math.floor(value / 24);
+-	const hours = value % 24;
+-	return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
++	// Countdowns collapse to a single one-decimal unit so the footer stays narrow:
++	// minutes become hours past one hour (275m -> 4.5h), hours become days past
++	// one day (154h -> 6.4d); below the first unit the value keeps its own unit.
++	const perUnit = unit === "m" ? 60 : 24;
++	const unitName = unit === "m" ? "h" : "d";
++	if (value < perUnit) return `${value}${unit}`;
++	// Tenths are counted as an integer so a float division cannot drop a whole
++	// tenth and render 4.5 as 4.4; a trailing zero fraction is stripped.
++	const tenths = Math.floor((value * 10) / perUnit);
++	const whole = Math.floor(tenths / 10);
++	const fraction = tenths % 10;
++	return `${fraction === 0 ? whole : `${whole}.${fraction}`}${unitName}`;
+ }
+ 
+ /** Expiring saved resets outrank the usable/unusable color: red within 24 hours, yellow within 7 days. */
+@@ -1264,24 +1264,8 @@
+ 			// shows 1.88 → "1% used"; OpenCode's endpoint emits floored integers).
+ 			parts.push(formatQuotaWindow(ctx, "mo", u.monthly.percent, u.monthly.resetHours, "h", "floor"));
+ 		}
+-		if (u.resetCredits) {
+-			const resets = u.resetCredits;
+-			let resetText = `✦ ${resets.bankedCount}`;
+-			if (resets.redeemableCount !== resets.bankedCount) {
+-				resetText += ` (${resets.redeemableCount} usable)`;
+-			}
+-			if (resets.expiryHours !== undefined) {
+-				const expiring = resets.expiring ? `▲ ${resets.expiring.count} ` : "";
+-				resetText += ` ${expiring}exp ${formatUsageReset(resets.expiryHours, "h")}`;
+-			} else if (resets.expired) {
+-				resetText += " expired";
+-			}
+-			if (resets.redeemableCount === 0 && resets.unavailableReason) {
+-				const reason = truncateToWidth(sanitizeStatusText(resets.unavailableReason), TRUNCATE_LENGTHS.SHORT);
+-				if (reason) resetText += ` ${reason}`;
+-			}
+-			parts.push(theme.fg(resetCreditsColor(resets), resetText));
+-		}
++		// Bare count only; state travels in the color and details live in the usage dashboard.
++		if (u.resetCredits) parts.push(theme.fg(resetCreditsColor(u.resetCredits), `✦${u.resetCredits.bankedCount}`));
+ 		const content = withIcon(theme.icon.time, parts.join(theme.sep.dot));
+ 		return { content, visible: true };
+ 	},
+@@ -1301,20 +1285,7 @@
+ 			parts.push(describeQuotaWindow("7d", u.sevenDay.percent, u.sevenDay.resetHours, "h", "round"));
+ 		}
+ 		if (u.monthly) parts.push(describeQuotaWindow("mo", u.monthly.percent, u.monthly.resetHours, "h", "floor"));
+-		if (u.resetCredits) {
+-			const resets = u.resetCredits;
+-			let resetText = `✦ ${resets.bankedCount}`;
+-			if (resets.redeemableCount !== resets.bankedCount) resetText += ` (${resets.redeemableCount} usable)`;
+-			if (resets.expiryHours !== undefined) {
+-				const expiring = resets.expiring ? `▲ ${resets.expiring.count} ` : "";
+-				resetText += ` ${expiring}exp ${formatUsageReset(resets.expiryHours, "h")}`;
+-			} else if (resets.expired) resetText += " expired";
+-			if (resets.redeemableCount === 0 && resets.unavailableReason) {
+-				const reason = sanitizeStatusText(resets.unavailableReason);
+-				if (reason) resetText += ` ${reason}`;
+-			}
+-			parts.push([span(resetText, resetCreditsColor(resets))]);
+-		}
++		if (u.resetCredits) parts.push([span(`✦${u.resetCredits.bankedCount}`, resetCreditsColor(u.resetCredits))]);
+ 		const spans: TspSpan[] = [];
+ 		for (const part of parts) {
+ 			if (spans.length > 0) spans.push(span(theme.sep.dot, "dim"));

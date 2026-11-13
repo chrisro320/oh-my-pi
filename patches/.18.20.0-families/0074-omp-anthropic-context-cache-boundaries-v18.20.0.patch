@@ -1,0 +1,309 @@
+--- a/src/providers/anthropic-images.ts
++++ b/src/providers/anthropic-images.ts
+@@ -8,7 +8,8 @@
+ import type { Context, ImageContent, Message, Model, TextContent } from "../types";
+ 
+ const ANTHROPIC_MANY_IMAGE_THRESHOLD = 20;
+-const ANTHROPIC_MANY_IMAGE_MAX_DIMENSION = 2000;
++// Use the many-image cap for every request so adding an image cannot rewrite history.
++const ANTHROPIC_CACHE_STABLE_MAX_DIMENSION = 2000;
+ /**
+  * Image contract of the canonical Anthropic Messages API, used when resolved
+  * model policy names no other: 8000px per side ("At least one of the image
+@@ -28,11 +29,8 @@
+ const ANTHROPIC_IMAGE_RESIZE_ATTEMPTS = 4;
+ 
+ /**
+- * Image bounds for one request. `maxDimension` and `payloadBudget` come from
+- * resolved model policy (`max-image-dimension`, `max-image-payload-bytes`) so
+- * a deployment whose image contract differs from the canonical API can
+- * override them, and the many-image path tightens `maxDimension` further
+- * because many images share one request budget.
++ * Image bounds for one request. The stable dimension limit also respects a
++ * stricter host policy; the payload budget follows the resolved host policy.
+  */
+ interface AnthropicImageCaps {
+ 	maxDimension: number;
+@@ -51,12 +49,7 @@
+ 	return count;
+ }
+ 
+-/**
+- * Ceiling on encoder output pixels in flight. One 8000x8000 RGBA surface is
+- * roughly 256 MiB, so admitting four of them would spike the CLI by a
+- * gigabyte; at the full-resolution cap this yields a single pipeline, while
+- * the many-image cap encodes at most 2000px and keeps the four-way fan-out.
+- */
++/** Preserve the host/count-based concurrency bound for large input decodes. */
+ const ANTHROPIC_IMAGE_RESIZE_PIXEL_BUDGET = 16_000_000;
+ const ANTHROPIC_IMAGE_RESIZE_MAX_CONCURRENCY = 4;
+ 
+@@ -74,9 +67,8 @@
+  * Callers keep message objects stable across turns, so without this every
+  * request (and every in-provider retry of a fresh turn) re-decodes and
+  * re-encodes the same oversized screenshots. A cached value identical to the
+- * key means "already within bounds / unresizable — skip the decode". The caps
+- * depend on image count and on resolved policy, so each pair keeps its own
+- * cache: a value cached at 8000px is not reusable at 2000px.
++ * key means "already within bounds / unresizable — skip the decode". Host
++ * policies may select different caps, so each pair keeps its own cache.
+  */
+ const anthropicImageResizeCaches = new Map<string, WeakMap<ImageContent, ImageContent>>();
+ 
+@@ -92,10 +84,9 @@
+ type ResizeLimiter = <R>(fn: () => Promise<R>) => Promise<R>;
+ 
+ /**
+- * Bounded-concurrency gate for image decode/encode work. The many-image path
+- * fans out over every block of every message; unbounded, 100+ oversized images
+- * would decode concurrently and spike memory by gigabytes. Slots are handed
+- * off directly to the next waiter on release.
++ * Bounded-concurrency gate for image decode/encode work. Unbounded batches
++ * could decode 100+ oversized images concurrently and spike memory. Slots are
++ * handed off directly to the next waiter on release.
+  */
+ function createResizeLimiter(limit: number): ResizeLimiter {
+ 	let active = 0;
+@@ -219,9 +210,8 @@
+ }
+ 
+ /**
+- * Clamp every image a Claude reader would receive to the host's contract.
+- * Limits the model's policy leaves unset fall back to the canonical Anthropic
+- * API. Returns `context` itself when nothing needed resizing.
++ * Clamp every image a Claude reader would receive to the stable dimension and
++ * host payload limits. Returns `context` itself when nothing needed resizing.
+  */
+ export async function prepareAnthropicImageContext(
+ 	context: Context,
+@@ -230,13 +220,9 @@
+ 	if (!model.input.includes("image")) return context;
+ 	const imageCount = countAnthropicImageBlocks(context.messages);
+ 	if (imageCount === 0) return context;
+-	// Many images share one request size budget, so they get the tighter cap.
+-	// A smaller set only has to clear the host's per-image limit.
++	// A count-dependent output cap would re-encode cached images at 20 -> 21.
+ 	const hostMaxDimension = model.compat.maxImageDimension ?? ANTHROPIC_MAX_IMAGE_DIMENSION;
+-	const maxDimension =
+-		imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD
+-			? Math.min(ANTHROPIC_MANY_IMAGE_MAX_DIMENSION, hostMaxDimension)
+-			: hostMaxDimension;
++	const maxDimension = Math.min(ANTHROPIC_CACHE_STABLE_MAX_DIMENSION, hostMaxDimension);
+ 	const maxPayloadBytes = model.compat.maxImagePayloadBytes ?? ANTHROPIC_MAX_IMAGE_PAYLOAD_BYTES;
+ 	const caps: AnthropicImageCaps = {
+ 		maxDimension,
+@@ -245,7 +231,9 @@
+ 
+ 	let changed = false;
+ 	const state = { resized: 0 };
+-	const limit = createResizeLimiter(anthropicImageResizeConcurrency(maxDimension));
++	// Keep the pre-existing decode concurrency policy independently of the output cap.
++	const concurrencyDimension = imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD ? maxDimension : hostMaxDimension;
++	const limit = createResizeLimiter(anthropicImageResizeConcurrency(concurrencyDimension));
+ 	const messages = await Promise.all(
+ 		context.messages.map(async message => {
+ 			const next = await resizeAnthropicImageMessage(message, state, limit, caps);
+--- a/src/providers/anthropic.ts
++++ b/src/providers/anthropic.ts
+@@ -3609,7 +3609,7 @@
+ 						// Rebuild the client too: the retry must stop advertising the
+ 						// extended-cache-ttl beta, and that lives in the default headers.
+ 						({ client, isOAuthToken } = resolveClient());
+-						params = await prepareParams();
++						params = await rebuildParams(streamFailure);
+ 						providerRetryAttempt = 0;
+ 						output.content.length = 0;
+ 						output.model = sourceModel.id;
+@@ -3673,7 +3673,7 @@
+ 						// Rebuild the client too: the retry must stop advertising the
+ 						// extended-cache-ttl beta, and that lives in the default headers.
+ 						({ client, isOAuthToken } = resolveClient());
+-						params = await prepareParams();
++						params = await rebuildParams(streamFailure);
+ 						providerRetryAttempt = 0;
+ 						output.content.length = 0;
+ 						output.model = sourceModel.id;
+@@ -4320,22 +4320,28 @@
+ 	thinking.budget_tokens = output.budgetTokens;
+ }
+ 
++/** Blocks that reject `cache_control`; the predicate keeps the spread below free of them. */
++type NonCacheableAnthropicBlockType = "thinking" | "redacted_thinking" | "fallback" | "tool_addition" | "tool_removal";
++
++function isCacheableAnthropicBlock(
++	block: ContentBlockParam,
++): block is Exclude<ContentBlockParam, { type: NonCacheableAnthropicBlockType }> {
++	// Generated reasoning, fallback boundaries and tool controls reject cache_control.
++	return (
++		block.type !== "thinking" &&
++		block.type !== "redacted_thinking" &&
++		block.type !== "fallback" &&
++		block.type !== "tool_addition" &&
++		block.type !== "tool_removal"
++	);
++}
++
+ function applyCacheControlToLastBlock(blocks: ContentBlockParam[], cacheControl: AnthropicCacheControl): boolean {
+ 	for (let index = blocks.length - 1; index >= 0; index--) {
+ 		const block = blocks[index];
+-		// Anthropic rejects cache_control on generated reasoning, fallback
+-		// boundaries, and mid-conversation tool-control blocks. Preserve the
+-		// requested trailing boundary on ordinary content, including tool use
+-		// and tool results.
+-		if (
+-			block.type === "thinking" ||
+-			block.type === "redacted_thinking" ||
+-			block.type === "fallback" ||
+-			block.type === "tool_addition" ||
+-			block.type === "tool_removal"
+-		) {
+-			continue;
+-		}
++		// Preserve the requested trailing boundary on ordinary content, including
++		// images, tool use and tool results, without decorating generated reasoning.
++		if (!isCacheableAnthropicBlock(block)) continue;
+ 		if ("cache_control" in block && block.cache_control != null) return false;
+ 		blocks[index] = { ...block, cache_control: cloneAnthropicCacheControl(cacheControl) };
+ 		return true;
+@@ -4343,16 +4349,6 @@
+ 	return false;
+ }
+ 
+-/** True for a mid-conversation tool-control message (`role: "system"`, tool-change blocks only). */
+-function isToolControlMessage(message: MessageParam): boolean {
+-	return (
+-		message.role === "system" &&
+-		typeof message.content !== "string" &&
+-		Array.isArray(message.content) &&
+-		message.content.length > 0 &&
+-		message.content.every(block => block.type === "tool_addition" || block.type === "tool_removal")
+-	);
+-}
+ 
+ const ANTHROPIC_MAX_BREAKPOINTS = 4;
+ const ANTHROPIC_DECIMATION_INTERVAL = 15;
+@@ -4404,56 +4400,38 @@
+ 	const messageEnd = hasTrailingAssistantPad ? trailingIndex - 1 : trailingIndex;
+ 
+ 	// A breakpoint caches every preceding byte, not only the decorated message.
+-	// A per-call or turn-scoped message is rebuilt next request, so a prefix
+-	// spanning it cannot match — but only at its own position. Messages after
+-	// the mark are ordinary persisted history with stable bytes, so a later
+-	// breakpoint still matches everything after the mark. The cost is bounded
+-	// to re-billing the marked bytes themselves, not the growing tail.
+-	// Hence two anchors, not a truncation: the newest candidate at or before
+-	// the first per-call/turn-scoped message (when one exists) pins the
+-	// reusable prefix behind the mark, and the rolling tail candidates pin
+-	// the suffix after it. Turn-scoped `clear_at` messages are absent next
+-	// request, so they still truncate the decimation range (ordinals would
+-	// shift), but per-call marks no longer freeze the tail.
++	// Server-cleared messages and their suffix cannot anchor a reusable prefix.
++	// Per-call provenance does not forbid rolling anchors: extension context can
++	// retain identical bytes. Also pin the prefix before the first per-call mark
++	// so changing projections cannot hide it beyond Anthropic's block lookback.
+ 	//
+-	// One backward walk over the message tail resolves everything the anchor
+-	// selection needs at once: the trailing candidates, the stable prefix end,
+-	// and the conversational-turn count under it. The first per-call/turn-scoped
+-	// message from the start is the last mark this walk sees (so `markIndex` ends
+-	// up as that boundary), and the turn counter — reset on every mark — ends up
+-	// counting exactly the conversational turns before the first mark (the range
+-	// the old forward scan covered). Nothing is materialized: the checkpoint
+-	// search below walks the same history backwards and stops as soon as the
+-	// breakpoint budget is spent.
++	// Keep upstream's backward walk and on-demand decimation checkpoints. Reset
++	// both the turn count and tail candidates at every clear_at mark, so the last
++	// mark encountered (the first in wire order) bounds the reusable prefix.
+ 	let markIndex = -1;
++	let perCallMarkIndex = -1;
+ 	let stableUserTurns = 0;
+-	// Collect up to 2 trailing candidates from the message tail, skipping
+-	// per-call messages, turn-scoped messages, and mid-conversation
+-	// tool-control messages. A per-call tail candidate is rebuilt next request
+-	// (fresh timestamps on appended probes, fresh redaction bytes), so a
+-	// breakpoint on it cannot match — it would spend the tail anchor on bytes
+-	// that never repeat while the persisted history behind it gets uncached.
+-	// Turn-scoped messages are absent next request for the same reason, and
+-	// tool controls reject cache_control outright. The walk starts at the
+-	// message tail (not the truncated prefix end) so the anchor advances every
+-	// turn; the sub-prefix candidate below covers the reusable region behind
+-	// a mark.
+ 	const trailingCandidates: number[] = [];
+ 	for (let index = messageEnd; index >= 0; index--) {
+ 		const message = params.messages[index];
+ 		if (!message) continue;
+-		if (message.clear_at === "next_user_message" || isPerCallContextMessage(message)) {
++		if (message.clear_at === "next_user_message") {
+ 			markIndex = index;
++			perCallMarkIndex = -1;
+ 			stableUserTurns = 0;
++			trailingCandidates.length = 0;
+ 			continue;
+ 		}
+-		if (trailingCandidates.length < 2 && !isToolControlMessage(message)) {
++		if (isPerCallContextMessage(message)) perCallMarkIndex = index;
++		if (
++			trailingCandidates.length < 2 &&
++			(typeof message.content === "string" ||
++				(Array.isArray(message.content) && message.content.some(isCacheableAnthropicBlock)))
++		) {
+ 			trailingCandidates.push(index);
+ 		}
+-		// Decimation counts conversational turns, so it reads the provenance marker
+-		// `convertAnthropicMessages` records rather than the wire role. A wire `user`
+-		// can also be a serialized `developer` message, a tool_result run, or an
+-		// interior `Continue.` pad, none of which advance the user turn ordinal.
++		// Wire user messages may instead be developer context, tool results or
++		// Continue pads; only conversational provenance advances the ordinal.
+ 		if (isConversationalUser(message)) stableUserTurns++;
+ 	}
+ 	const stableMessageEnd = markIndex === -1 ? messageEnd : markIndex - 1;
+@@ -4462,22 +4440,23 @@
+ 	// being materialized as index arrays: the newest sits `stableUserTurns %
+ 	// ANTHROPIC_DECIMATION_INTERVAL` conversational turns back from the stable
+ 	// prefix end and every 15th turn follows it, so the walk stops as soon as the
+-	// breakpoint budget is spent. Candidates repeat when a trailing or sub-prefix
+-	// anchor is already a checkpoint; re-decorating the same message is a no-op
+-	// (its block already carries cache_control), so the budget accounting is
+-	// unchanged.
++	// breakpoint budget is spent. Re-decorating an existing anchor is a no-op.
++	// This turn interval does not bound tool/image content-block lookback distance.
+ 	//
+ 	// Priority order:
+-	// 1. Most recent trailing message
+-	// 2. Latest decimation checkpoints (newest first) to maintain stable long-context anchors
+-	// 3. Newest message at or before the first per-call/turn-scoped mark, so a
+-	//    volatile interior message costs only its own re-billed bytes instead
+-	//    of invalidating the whole reusable prefix behind it
+-	// 4. Second trailing message
++	// 1. Newest eligible message before the first per-call mark (when present)
++	// 2. Most recent eligible message before the first server-cleared mark
++	// 3. Latest decimation checkpoints (newest first) for long-context anchors
++	// 4. Second eligible trailing message
+ 	//
+-	// Count only successful block decorations toward the message budget so an uncacheable
+-	// block (such as a thinking-only assistant) does not silently consume a breakpoint.
++	// Count only successful block decorations toward the message budget.
+ 	let appliedCount = 0;
++	for (let index = perCallMarkIndex - 1; index >= 0 && appliedCount < messageBudget; index--) {
++		if (applyCacheControlToMessage(params.messages[index], cacheControl)) {
++			appliedCount++;
++			break;
++		}
++	}
+ 	if (trailingCandidates.length > 0 && appliedCount < messageBudget) {
+ 		const message = params.messages[trailingCandidates[0]];
+ 		if (message && applyCacheControlToMessage(message, cacheControl)) {
+@@ -4500,12 +4479,6 @@
+ 			}
+ 		}
+ 	}
+-	if (stableMessageEnd < messageEnd && stableMessageEnd >= 0 && appliedCount < messageBudget) {
+-		const message = params.messages[stableMessageEnd];
+-		if (message && applyCacheControlToMessage(message, cacheControl)) {
+-			appliedCount++;
+-		}
+-	}
+ 	for (const index of trailingCandidates) {
+ 		if (appliedCount >= messageBudget) break;
+ 		const message = params.messages[index];

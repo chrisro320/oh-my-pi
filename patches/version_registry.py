@@ -1,15 +1,15 @@
-"""Version registry helper for Python gates.
+"""Version registry helper for Python tools.
 
     from version_registry import resolve_plan
-    plan = resolve_plan("verify-foo.py", roots=[agent_root])
-    if plan.since("18.18.0"):
-        ...  # behaviour introduced in 18.18.0 and kept since
+    plan = resolve_plan("tool.py", roots=[agent_root])
+    if plan.since("18.20.0"):
+        ...  # behaviour introduced in 18.20.0 and kept since
 
-versions.json (next to this file) is the only place a supported omp version is
-declared; it must list exactly two versions, ascending (the running stable
-release and the one replacing it). resolve_plan fails closed (SystemExit 2) on
-any version that is not registered. Behaviour is selected with since();
-there is deliberately no way to get the version list back.
+versions.json (next to this file) is the only place the supported omp version
+is declared; it must list exactly one version, the plan patches/upgrade.sh
+maintains. resolve_plan fails closed (SystemExit 2) on any version that is not
+registered. Behaviour is selected with since(); there is deliberately no way to
+get the version list back.
 """
 import json
 import os
@@ -52,12 +52,9 @@ def _load():
     supported = data.get("supported") if isinstance(data, dict) else None
     if not isinstance(supported, list):
         _die(f'version registry {_REGISTRY}: "supported" must be an array of N.N.N strings')
-    if len(supported) != 2:
-        _die(f"version registry {_REGISTRY}: must list exactly 2 versions (the running stable one and the one "
-             f"replacing it), found {len(supported)}")
-    parsed = [_parse(v, f"version registry {_REGISTRY}:") for v in supported]
-    if parsed[0] >= parsed[1]:
-        _die(f"version registry {_REGISTRY}: versions must be strictly ascending")
+    if len(supported) != 1:
+        _die(f"version registry {_REGISTRY}: must list exactly 1 version, found {len(supported)}")
+    [_parse(v, f"version registry {_REGISTRY}:") for v in supported]
     return tuple(supported)
 
 
@@ -75,29 +72,8 @@ def require_registered(version, label):
         _die(f"{label}: {version!r} is not a N.N.N version; supported: {text}")
     if version in _SUPPORTED:
         return
-    if _parse(version, label) < _parse(_SUPPORTED[0], label):
-        _die(f"{label}: {version} is retired (older than the oldest supported release); supported: {text} "
-             f"(registry: {_REGISTRY})")
     _die(f"{label}: {version} is not registered; supported: {text} (registry: {_REGISTRY}); add it there and "
-         f"create its .<version>-families/ directory, retiring the oldest in the same change")
-
-
-def is_oldest(version):
-    """True when `version` is the oldest registered release (its predecessor lives frozen under .retired/)."""
-    return version == _SUPPORTED[0]
-
-
-def snapshot_problem(version, snapshot):
-    """None when `snapshot` is an admissible predecessor of the registered `version`, else the reason.
-
-    Strictly older than `version`; for the newest registered release it must be the oldest registered one."""
-    if not isinstance(snapshot, str) or not _TRIPLET.match(snapshot):
-        return f"snapshot {snapshot!r} is not a N.N.N version"
-    if _parse(snapshot, "snapshot") >= _parse(version, "version"):
-        return f"snapshot {snapshot} must be strictly older than {version}"
-    if version == _SUPPORTED[1] and snapshot != _SUPPORTED[0]:
-        return f"the newest release {version} must derive from the oldest registered release {_SUPPORTED[0]}, not {snapshot}"
-    return None
+         f"create its .<version>-families/ directory in the same change")
 
 
 class Plan:

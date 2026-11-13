@@ -1,0 +1,596 @@
+{
+  "generatedAt": "2026-11-13T10:11:25.598Z",
+  "note": "Throwaway evidence for the 18.20.0 upgrade; not a registered gate. Each part ran in its own bwrap --unshare-net sandbox with a private HOME and a capturing transport.",
+  "notRun": [
+    {
+      "item": "OAuth token exchange for google-antigravity",
+      "reason": "would POST to oauth2.googleapis.com; the accepted login is stopped at the authorize step by design"
+    },
+    {
+      "item": "any real provider request",
+      "reason": "each part replaces the transport with a capturing fetch and runs in bwrap --unshare-net"
+    },
+    {
+      "item": "0054 wire-format observation on 18.18.6",
+      "reason": "the provider is paused there, so no request is built (that is the p3 control result)"
+    }
+  ],
+  "runtimes": {
+    "pristine": "/var/tmp/omp-18200/m7/runtime",
+    "stable": "/var/tmp/omp-18200/m0b/runtime",
+    "18.20.0": "/var/tmp/omp-18200/m7/runtime",
+    "18.18.6": "/var/tmp/omp-18200/m0b/runtime"
+  },
+  "parts": {
+    "p1": {
+      "part": "p1",
+      "title": "18.20.0 google-antigravity request is built and reaches the captured transport",
+      "runtime": {
+        "label": "18.20.0",
+        "root": "/var/tmp/omp-18200/m7/runtime",
+        "versions": {
+          "piAi": "18.20.0",
+          "piCatalog": "18.20.0"
+        }
+      },
+      "sandbox": {
+        "home": "/var/tmp/omp-18200/s-antigravity/run-p1/home",
+        "command": "bwrap --die-with-parent --new-session --unshare-net --unshare-pid --unshare-ipc --unshare-uts --ro-bind / / --dev /dev --proc /proc --bind /var/tmp/omp-18200/s-antigravity/run-p1/tmp /tmp --tmpfs /home/chris/.omp --tmpfs /home/chris/.bun/install --bind /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research --bind /var/tmp/omp-18200/s-antigravity/run-p1 /var/tmp/omp-18200/s-antigravity/run-p1 --setenv HOME /var/tmp/omp-18200/s-antigravity/run-p1/home --setenv XDG_CACHE_HOME /var/tmp/omp-18200/s-antigravity/run-p1/cache --setenv XDG_CONFIG_HOME /var/tmp/omp-18200/s-antigravity/run-p1/config --setenv XDG_DATA_HOME /var/tmp/omp-18200/s-antigravity/run-p1/data --setenv XDG_STATE_HOME /var/tmp/omp-18200/s-antigravity/run-p1/state --setenv XDG_RUNTIME_DIR /var/tmp/omp-18200/s-antigravity/run-p1/run --setenv TMPDIR /tmp --setenv PATH /home/chris/.bun/bin:/usr/local/bin:/usr/bin:/bin --setenv NO_COLOR 1 --setenv LANG C.UTF-8 --unsetenv __PI_NATIVE_VARIANT_CACHE --chdir /var/tmp/omp-18200/s-antigravity/run-p1/home -- bun /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research/s-antigravity-evidence.ts --part p1 ",
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        }
+      },
+      "status": "PASS",
+      "exit": 0,
+      "startedAt": "2026-11-13T10:11:25.428Z",
+      "seconds": 0.2,
+      "checks": [
+        {
+          "name": "sandbox denies network",
+          "ok": true,
+          "expected": "fetch fails (no route/name resolution)",
+          "actual": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        },
+        {
+          "name": "18.20.0 provider is not paused",
+          "ok": true,
+          "expected": "undefined",
+          "actual": "undefined"
+        },
+        {
+          "name": "provider listed as a login choice",
+          "ok": true,
+          "expected": "one entry",
+          "actual": "{\"id\":\"google-antigravity\",\"name\":\"Google Antigravity (Gemini, Claude, GPT-OSS) (at your own risk)\",\"available\":true}"
+        },
+        {
+          "name": "stored login resolves to a usable credential",
+          "ok": true,
+          "expected": "api-key bytes",
+          "actual": "string"
+        },
+        {
+          "name": "resolved credential carries the synthetic token + project",
+          "ok": true,
+          "expected": "{\"token\":\"fake-access-token\",\"projectId\":\"fake-project\"}",
+          "actual": "{\"token\":\"fake-access-token\",\"projectId\":\"fake-project\",\"refreshToken\":\"fake-refresh-token\",\"expiresAt\":1794568285562,\"email\":\"fake@example.invalid\"}"
+        },
+        {
+          "name": "stored account is listed",
+          "ok": true,
+          "expected": "1 account",
+          "actual": "1"
+        },
+        {
+          "name": "request built and dispatched, not refused",
+          "ok": true,
+          "expected": "no error",
+          "actual": "undefined"
+        },
+        {
+          "name": "POST reached the captured transport",
+          "ok": true,
+          "expected": "one POST",
+          "actual": "2"
+        },
+        {
+          "name": "POST target is the Antigravity Cloud Code endpoint",
+          "ok": true,
+          "expected": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+          "actual": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse"
+        },
+        {
+          "name": "request carries the synthetic bearer",
+          "ok": true,
+          "expected": "Bearer fake-access-token",
+          "actual": "Bearer fake-access-token"
+        },
+        {
+          "name": "offline round trip completed",
+          "ok": true,
+          "expected": "stopReason \"stop\" + text \"ok\"",
+          "actual": "{\"stopReason\":\"stop\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}"
+        }
+      ],
+      "observed": {
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        },
+        "loginListEntry": {
+          "id": "google-antigravity",
+          "name": "Google Antigravity (Gemini, Claude, GPT-OSS) (at your own risk)",
+          "available": true
+        },
+        "apiKeyPrefix": "{\"token\":\"fake-access-token\",\"projectId\":\"fake-p",
+        "accounts": [
+          {
+            "position": 0,
+            "credentialId": 1,
+            "email": "fake@example.invalid",
+            "projectId": "fake-project",
+            "active": false
+          }
+        ],
+        "captured": [
+          {
+            "method": "GET",
+            "url": "https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-mac.yml",
+            "headers": {
+              "Cache-Control": "no-cache",
+              "User-Agent": "electron-builder"
+            }
+          },
+          {
+            "method": "POST",
+            "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse",
+            "headers": {
+              "Authorization": "Bearer fake-access-token",
+              "Content-Type": "application/json",
+              "User-Agent": "antigravity/hub/9.9.9 (aidev_client; os_type=linux; arch=amd64; cl=1005016104)",
+              "Accept-Encoding": "gzip",
+              "anthropic-beta": "interleaved-thinking-2025-05-14"
+            }
+          }
+        ],
+        "streamStopReason": "stop",
+        "streamContent": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ]
+      }
+    },
+    "p2": {
+      "part": "p2",
+      "title": "18.20.0 new google-antigravity login shows the upstream loginWarning and needs \"yes\"",
+      "runtime": {
+        "label": "18.20.0",
+        "root": "/var/tmp/omp-18200/m7/runtime",
+        "versions": {
+          "piAi": "18.20.0",
+          "piCatalog": "18.20.0"
+        }
+      },
+      "sandbox": {
+        "home": "/var/tmp/omp-18200/s-antigravity/run-p2/home",
+        "command": "bwrap --die-with-parent --new-session --unshare-net --unshare-pid --unshare-ipc --unshare-uts --ro-bind / / --dev /dev --proc /proc --bind /var/tmp/omp-18200/s-antigravity/run-p2/tmp /tmp --tmpfs /home/chris/.omp --tmpfs /home/chris/.bun/install --bind /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research --bind /var/tmp/omp-18200/s-antigravity/run-p2 /var/tmp/omp-18200/s-antigravity/run-p2 --setenv HOME /var/tmp/omp-18200/s-antigravity/run-p2/home --setenv XDG_CACHE_HOME /var/tmp/omp-18200/s-antigravity/run-p2/cache --setenv XDG_CONFIG_HOME /var/tmp/omp-18200/s-antigravity/run-p2/config --setenv XDG_DATA_HOME /var/tmp/omp-18200/s-antigravity/run-p2/data --setenv XDG_STATE_HOME /var/tmp/omp-18200/s-antigravity/run-p2/state --setenv XDG_RUNTIME_DIR /var/tmp/omp-18200/s-antigravity/run-p2/run --setenv TMPDIR /tmp --setenv PATH /home/chris/.bun/bin:/usr/local/bin:/usr/bin:/bin --setenv NO_COLOR 1 --setenv LANG C.UTF-8 --unsetenv __PI_NATIVE_VARIANT_CACHE --chdir /var/tmp/omp-18200/s-antigravity/run-p2/home -- bun /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research/s-antigravity-evidence.ts --part p2 ",
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        }
+      },
+      "status": "PASS",
+      "exit": 0,
+      "startedAt": "2026-11-13T10:11:25.649Z",
+      "seconds": 0.2,
+      "checks": [
+        {
+          "name": "sandbox denies network",
+          "ok": true,
+          "expected": "fetch fails (no route/name resolution)",
+          "actual": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        },
+        {
+          "name": "upstream login-warning present",
+          "ok": true,
+          "expected": "text",
+          "actual": "Google's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead."
+        },
+        {
+          "name": "warning text is the upstream kdl value",
+          "ok": true,
+          "expected": "Google's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.",
+          "actual": "Google's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead."
+        },
+        {
+          "name": "answer \"no\" is refused after the warning",
+          "ok": true,
+          "expected": "LoginCancelledError",
+          "actual": "LoginCancelledError: Login cancelled"
+        },
+        {
+          "name": "the warning is the first prompt",
+          "ok": true,
+          "expected": "1 prompt",
+          "actual": "1"
+        },
+        {
+          "name": "prompt carries the upstream loginWarning + the yes gate",
+          "ok": true,
+          "expected": "warning text + Type \"yes\" to accept the risk and continue",
+          "actual": "⚠ Google Antigravity (Gemini, Claude, GPT-OSS): use at your own risk\n\nGoogle's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.\n\nType \"yes\" to accept the risk and continue"
+        },
+        {
+          "name": "answer \"no\" starts no provider login",
+          "ok": true,
+          "expected": "{\"progress\":0,\"fetchCalls\":0}",
+          "actual": "{\"progress\":0,\"fetchCalls\":0}"
+        },
+        {
+          "name": "answer \"yes\" passes the warning",
+          "ok": true,
+          "expected": "1 prompt",
+          "actual": "1"
+        },
+        {
+          "name": "login proceeds to the browser step",
+          "ok": true,
+          "expected": "https://accounts.google.com/o/oauth2/v2/auth?...",
+          "actual": "https://accounts.google.com/o/oauth2/v2/auth?client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A51121%2Foauth-callback&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode&code_challenge=2dc4JwWBTziJzTfoa8HT9gvVyrFr5Sa_pAfTy5L6JVs&code_challenge_method=S256&state=56282e0e8e88680008d025b73fce3628&access_type=offline&prompt=consent"
+        },
+        {
+          "name": "authorize URL is the upstream client id",
+          "ok": true,
+          "expected": "client_id=1071006060591-...usercontent.com",
+          "actual": "https://accounts.google.com/o/oauth2/v2/auth?client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercon"
+        },
+        {
+          "name": "no network exchange before the stop",
+          "ok": true,
+          "expected": "0 transport calls",
+          "actual": "0"
+        },
+        {
+          "name": "stopped login reports cancellation",
+          "ok": true,
+          "expected": "LoginCancelledError",
+          "actual": "LoginCancelledError: OAuth callback cancelled: Error: evidence: stop before any network exchange"
+        }
+      ],
+      "observed": {
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        },
+        "loginRiskWarning": "Google's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.",
+        "kdlLoginWarning": "Google's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.",
+        "answerNo": {
+          "prompts": [
+            "⚠ Google Antigravity (Gemini, Claude, GPT-OSS): use at your own risk\n\nGoogle's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.\n\nType \"yes\" to accept the risk and continue"
+          ],
+          "progress": [],
+          "fetchCalls": 0,
+          "resolved": false,
+          "error": "LoginCancelledError: Login cancelled"
+        },
+        "answerYes": {
+          "prompts": [
+            "⚠ Google Antigravity (Gemini, Claude, GPT-OSS): use at your own risk\n\nGoogle's Antigravity terms do not allow signing in from third-party tools like omp, and Google has suspended accounts that did (see #18341). If you depend on this Google account, use GEMINI_API_KEY (AI Studio) or google-vertex instead.\n\nType \"yes\" to accept the risk and continue"
+          ],
+          "progress": [],
+          "fetchCalls": 0,
+          "resolved": false,
+          "authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A51121%2Foauth-callback&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode&code_challenge=2dc4JwWBTziJzTfoa8HT9gvVyrFr5Sa_pAfTy5L6JVs&code_challenge_method=S256&state=56282e0e8e88680008d025b73fce3628&access_type=offline&prompt=consent",
+          "error": "LoginCancelledError: OAuth callback cancelled: Error: evidence: stop before any network exchange"
+        }
+      }
+    },
+    "p3": {
+      "part": "p3",
+      "title": "18.18.6 control: the same request is refused as paused",
+      "runtime": {
+        "label": "18.18.6",
+        "root": "/var/tmp/omp-18200/m0b/runtime",
+        "versions": {
+          "piAi": "18.18.6",
+          "piCatalog": "18.18.6"
+        }
+      },
+      "sandbox": {
+        "home": "/var/tmp/omp-18200/s-antigravity/run-p3/home",
+        "command": "bwrap --die-with-parent --new-session --unshare-net --unshare-pid --unshare-ipc --unshare-uts --ro-bind / / --dev /dev --proc /proc --bind /var/tmp/omp-18200/s-antigravity/run-p3/tmp /tmp --tmpfs /home/chris/.omp --tmpfs /home/chris/.bun/install --bind /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research --bind /var/tmp/omp-18200/s-antigravity/run-p3 /var/tmp/omp-18200/s-antigravity/run-p3 --setenv HOME /var/tmp/omp-18200/s-antigravity/run-p3/home --setenv XDG_CACHE_HOME /var/tmp/omp-18200/s-antigravity/run-p3/cache --setenv XDG_CONFIG_HOME /var/tmp/omp-18200/s-antigravity/run-p3/config --setenv XDG_DATA_HOME /var/tmp/omp-18200/s-antigravity/run-p3/data --setenv XDG_STATE_HOME /var/tmp/omp-18200/s-antigravity/run-p3/state --setenv XDG_RUNTIME_DIR /var/tmp/omp-18200/s-antigravity/run-p3/run --setenv TMPDIR /tmp --setenv PATH /home/chris/.bun/bin:/usr/local/bin:/usr/bin:/bin --setenv NO_COLOR 1 --setenv LANG C.UTF-8 --unsetenv __PI_NATIVE_VARIANT_CACHE --chdir /var/tmp/omp-18200/s-antigravity/run-p3/home -- bun /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research/s-antigravity-evidence.ts --part p3 ",
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        }
+      },
+      "status": "PASS",
+      "exit": 0,
+      "startedAt": "2026-11-13T10:11:25.899Z",
+      "seconds": 0.2,
+      "checks": [
+        {
+          "name": "18.18.6 still pauses the provider",
+          "ok": true,
+          "expected": "disabled reason",
+          "actual": "Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now."
+        },
+        {
+          "name": "pause reason comes from the auth rules",
+          "ok": true,
+          "expected": "Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now.",
+          "actual": "Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now."
+        },
+        {
+          "name": "request refused as paused",
+          "ok": true,
+          "expected": "ProviderDisabledError",
+          "actual": "ProviderDisabledError: google-antigravity is turned off: Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now."
+        },
+        {
+          "name": "nothing reached the transport",
+          "ok": true,
+          "expected": "0 attempts",
+          "actual": "0"
+        },
+        {
+          "name": "stored login is not usable",
+          "ok": true,
+          "expected": "undefined",
+          "actual": "undefined"
+        },
+        {
+          "name": "stored account is not listed",
+          "ok": true,
+          "expected": "0 accounts",
+          "actual": "0"
+        },
+        {
+          "name": "new login refused before any prompt",
+          "ok": true,
+          "expected": "ProviderDisabledError + 0 prompts",
+          "actual": "{\"error\":\"ProviderDisabledError: google-antigravity is turned off: Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now.\",\"prompts\":0}"
+        },
+        {
+          "name": "new login exchanges nothing",
+          "ok": true,
+          "expected": "0 transport calls",
+          "actual": "0"
+        }
+      ],
+      "observed": {
+        "networkProbe": {
+          "denied": true,
+          "detail": "TypeError: getaddrinfo EAI_AGAIN example.com"
+        },
+        "pauseReason": "Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now.",
+        "kdlDisabled": "Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now.",
+        "streamError": "ProviderDisabledError: google-antigravity is turned off: Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now.",
+        "captured": [],
+        "login": {
+          "prompts": [],
+          "progress": [],
+          "fetchCalls": 0,
+          "resolved": false,
+          "error": "ProviderDisabledError: google-antigravity is turned off: Google may restrict accounts that use Antigravity outside its own apps, so this provider is paused for now."
+        }
+      }
+    },
+    "p4": {
+      "part": "p4",
+      "title": "18.20.0 carries no 0014/0054 behaviour (upstream ids + upstream envelope)",
+      "runtime": {
+        "label": "18.20.0",
+        "root": "/var/tmp/omp-18200/m7/runtime",
+        "versions": {
+          "piAi": "18.20.0",
+          "piCatalog": "18.20.0"
+        }
+      },
+      "sandbox": {
+        "home": "/var/tmp/omp-18200/s-antigravity/run-p4/home",
+        "command": "bwrap --die-with-parent --new-session --unshare-net --unshare-pid --unshare-ipc --unshare-uts --ro-bind / / --dev /dev --proc /proc --bind /var/tmp/omp-18200/s-antigravity/run-p4/tmp /tmp --tmpfs /home/chris/.omp --tmpfs /home/chris/.bun/install --bind /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research --bind /var/tmp/omp-18200/s-antigravity/run-p4 /var/tmp/omp-18200/s-antigravity/run-p4 --setenv HOME /var/tmp/omp-18200/s-antigravity/run-p4/home --setenv XDG_CACHE_HOME /var/tmp/omp-18200/s-antigravity/run-p4/cache --setenv XDG_CONFIG_HOME /var/tmp/omp-18200/s-antigravity/run-p4/config --setenv XDG_DATA_HOME /var/tmp/omp-18200/s-antigravity/run-p4/data --setenv XDG_STATE_HOME /var/tmp/omp-18200/s-antigravity/run-p4/state --setenv XDG_RUNTIME_DIR /var/tmp/omp-18200/s-antigravity/run-p4/run --setenv TMPDIR /tmp --setenv PATH /home/chris/.bun/bin:/usr/local/bin:/usr/bin:/bin --setenv NO_COLOR 1 --setenv LANG C.UTF-8 --unsetenv __PI_NATIVE_VARIANT_CACHE --chdir /var/tmp/omp-18200/s-antigravity/run-p4/home -- bun /home/chris/orca/projects/omp-move/.tasks/stage/11-13-omp-18200-upgrade/research/s-antigravity-evidence.ts --part p4 "
+      },
+      "status": "PASS",
+      "exit": 0,
+      "startedAt": "2026-11-13T10:12:05.172Z",
+      "seconds": 0.1,
+      "checks": [
+        {
+          "name": "0014 marker \"deriveDeterministicUuid\" absent from the provider",
+          "ok": true,
+          "expected": "absent",
+          "actual": "absent"
+        },
+        {
+          "name": "0014 marker \"antigravity-trajectory\" absent from the provider",
+          "ok": true,
+          "expected": "absent",
+          "actual": "absent"
+        },
+        {
+          "name": "0014 marker \"antigravity-agent\" absent from the provider",
+          "ok": true,
+          "expected": "absent",
+          "actual": "absent"
+        },
+        {
+          "name": "0014 marker \"sessionKeyOverride\" absent from the provider",
+          "ok": true,
+          "expected": "absent",
+          "actual": "absent"
+        },
+        {
+          "name": "0014 marker \"isEphemeral\" absent from the provider",
+          "ok": true,
+          "expected": "absent",
+          "actual": "absent"
+        },
+        {
+          "name": "no 18.20.0 family patch rewrites the antigravity provider",
+          "ok": true,
+          "expected": "0 of the family patches touch src/providers/google-gemini-cli.ts",
+          "actual": "{\"patches\":18,\"wirePatches\":[]}"
+        },
+        {
+          "name": "plan carries no antigravity family row",
+          "ok": true,
+          "expected": "no antigravity row in plan.tsv",
+          "actual": "[]"
+        },
+        {
+          "name": "no deterministic trajectory derivation (same text, fresh state → new ids)",
+          "ok": true,
+          "expected": "different trajectory_id",
+          "actual": "{\"first\":\"ccfe263d-8810-4fff-aaea-da0d95179687\",\"second\":\"857a810f-9122-467c-b96c-9ec8804d157b\"}"
+        },
+        {
+          "name": "no deterministic agent derivation",
+          "ok": true,
+          "expected": "different cascade_id",
+          "actual": "{\"first\":\"e635546f-803b-4edd-80ee-894c53280ab4\",\"second\":\"678e9165-9f6e-4e9b-a997-f2b3c94a8b11\"}"
+        },
+        {
+          "name": "stateless sessionId is the upstream text derivation",
+          "ok": true,
+          "expected": "-1463799643926499009",
+          "actual": "{\"first\":\"-1463799643926499009\",\"second\":\"-1463799643926499009\"}"
+        },
+        {
+          "name": "a different first message follows the upstream derivation too",
+          "ok": true,
+          "expected": "-7535252681026761218",
+          "actual": "-7535252681026761218"
+        },
+        {
+          "name": "stateful ids stay with the conversation",
+          "ok": true,
+          "expected": "same trajectory_id + cascade_id",
+          "actual": "{\"first\":{\"cascade_id\":\"32743356-ffec-49f3-ac0e-4f0ec00f08e8\",\"last_step_index\":\"0\",\"request_id\":\"e871485d-a908-4362-a888-3f5b72a56cc3-0\",\"root_cascade_id\":\"32743356-ffec-49f3-ac0e-4f0ec00f08e8\",\"trajectory_id\":\"e871485d-a908-4362-a888-3f5b72a56cc3\",\"used_claude\":\"true\",\"used_claude_conservative\":\"true\",\"used_non_gemini_model\":\"true\"},\"second\":{\"cascade_id\":\"32743356-ffec-49f3-ac0e-4f0ec00f08e8\",\"last_step_index\":\"1\",\"request_id\":\"e871485d-a908-4362-a888-3f5b72a56cc3-1\",\"root_cascade_id\":\"32743356-ffec-49f3-ac0e-4f0ec00f08e8\",\"trajectory_id\":\"e871485d-a908-4362-a888-3f5b72a56cc3\",\"used_claude\":\"true\",\"used_claude_conservative\":\"true\",\"used_non_gemini_model\":\"true\"}}"
+        },
+        {
+          "name": "stateful sessionId is drawn, not derived from the text",
+          "ok": true,
+          "expected": "signed random decimal ≠ -1463799643926499009",
+          "actual": "-352799994508755709"
+        },
+        {
+          "name": "request counter advances 0 → 1",
+          "ok": true,
+          "expected": "<trajectory>-0 then <trajectory>-1",
+          "actual": "{\"first\":\"e871485d-a908-4362-a888-3f5b72a56cc3-0\",\"second\":\"e871485d-a908-4362-a888-3f5b72a56cc3-1\"}"
+        },
+        {
+          "name": "envelope top-level keys are upstream's",
+          "ok": true,
+          "expected": "[\"project\",\"requestId\",\"request\",\"model\",\"userAgent\"]",
+          "actual": "[\"project\",\"requestId\",\"request\",\"model\",\"userAgent\"]"
+        },
+        {
+          "name": "0054 stays with upstream: no requestType",
+          "ok": true,
+          "expected": "requestType absent",
+          "actual": "{\"topLevel\":false,\"inRequest\":false}"
+        },
+        {
+          "name": "requestId follows agent/<agent>/<ts>/<trajectory>/<step>",
+          "ok": true,
+          "expected": "agent/<uuid>/<epochMs>/<uuid>/<step>",
+          "actual": "agent/e635546f-803b-4edd-80ee-894c53280ab4/1794564725289/ccfe263d-8810-4fff-aaea-da0d95179687/1"
+        },
+        {
+          "name": "labels are upstream's keys in upstream order",
+          "ok": true,
+          "expected": "upstream keys, alphabetical insertion",
+          "actual": "[\"cascade_id\",\"last_step_index\",\"request_id\",\"root_cascade_id\",\"trajectory_id\",\"used_claude\",\"used_claude_conservative\",\"used_non_gemini_model\"]"
+        },
+        {
+          "name": "label invariants hold (cascade/root/trajectory/step)",
+          "ok": true,
+          "expected": "cascade == root, requestId segments match labels, last_step_index 0",
+          "actual": "{\"cascade_id\":\"e635546f-803b-4edd-80ee-894c53280ab4\",\"last_step_index\":\"0\",\"request_id\":\"ccfe263d-8810-4fff-aaea-da0d95179687-0\",\"root_cascade_id\":\"e635546f-803b-4edd-80ee-894c53280ab4\",\"trajectory_id\":\"ccfe263d-8810-4fff-aaea-da0d95179687\",\"used_claude\":\"true\",\"used_claude_conservative\":\"true\",\"used_non_gemini_model\":\"true\"}"
+        }
+      ],
+      "observed": {
+        "familiesDir": "/home/chris/orca/projects/omp-move/patches/.18.20.0-families",
+        "familyPatchCount": 18,
+        "statelessAlpha1": {
+          "sessionId": "-1463799643926499009",
+          "labels": {
+            "cascade_id": "e635546f-803b-4edd-80ee-894c53280ab4",
+            "last_step_index": "0",
+            "request_id": "ccfe263d-8810-4fff-aaea-da0d95179687-0",
+            "root_cascade_id": "e635546f-803b-4edd-80ee-894c53280ab4",
+            "trajectory_id": "ccfe263d-8810-4fff-aaea-da0d95179687",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          }
+        },
+        "statelessAlpha2": {
+          "sessionId": "-1463799643926499009",
+          "labels": {
+            "cascade_id": "678e9165-9f6e-4e9b-a997-f2b3c94a8b11",
+            "last_step_index": "0",
+            "request_id": "857a810f-9122-467c-b96c-9ec8804d157b-0",
+            "root_cascade_id": "678e9165-9f6e-4e9b-a997-f2b3c94a8b11",
+            "trajectory_id": "857a810f-9122-467c-b96c-9ec8804d157b",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          }
+        },
+        "statelessBeta": {
+          "sessionId": "-7535252681026761218",
+          "labels": {
+            "cascade_id": "aa9a92d7-4406-46f7-b745-47e411bc6e7f",
+            "last_step_index": "0",
+            "request_id": "64d6d4f8-5220-4e1f-a28f-56e95b4d0873-0",
+            "root_cascade_id": "aa9a92d7-4406-46f7-b745-47e411bc6e7f",
+            "trajectory_id": "64d6d4f8-5220-4e1f-a28f-56e95b4d0873",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          }
+        },
+        "statefulSessionIds": {
+          "sessionId": "-352799994508755709",
+          "second": "-352799994508755709",
+          "derivedFromText": "-1463799643926499009"
+        },
+        "statefulLabels": [
+          {
+            "cascade_id": "32743356-ffec-49f3-ac0e-4f0ec00f08e8",
+            "last_step_index": "0",
+            "request_id": "e871485d-a908-4362-a888-3f5b72a56cc3-0",
+            "root_cascade_id": "32743356-ffec-49f3-ac0e-4f0ec00f08e8",
+            "trajectory_id": "e871485d-a908-4362-a888-3f5b72a56cc3",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          {
+            "cascade_id": "32743356-ffec-49f3-ac0e-4f0ec00f08e8",
+            "last_step_index": "1",
+            "request_id": "e871485d-a908-4362-a888-3f5b72a56cc3-1",
+            "root_cascade_id": "32743356-ffec-49f3-ac0e-4f0ec00f08e8",
+            "trajectory_id": "e871485d-a908-4362-a888-3f5b72a56cc3",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          }
+        ],
+        "envelopeTopLevelKeys": [
+          "project",
+          "requestId",
+          "request",
+          "model",
+          "userAgent"
+        ]
+      }
+    }
+  }
+}

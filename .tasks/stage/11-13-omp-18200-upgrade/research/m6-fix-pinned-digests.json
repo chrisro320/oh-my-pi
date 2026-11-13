@@ -1,0 +1,23 @@
+{
+  "candidate_copy_before": [
+    "18c2724134d75c09d0a2df260dafca69d750ada06c66ae1a83898321faf1d561",
+    17471
+  ],
+  "candidate_copy_after": [
+    "18c2724134d75c09d0a2df260dafca69d750ada06c66ae1a83898321faf1d561",
+    17471
+  ],
+  "candidate_source_after": [
+    "18c2724134d75c09d0a2df260dafca69d750ada06c66ae1a83898321faf1d561",
+    17471
+  ],
+  "stable_copy_after": [
+    "43915f3fc7a6ddd9d5a6b66438a4e9d59ea6cb0752d8e185ec9fc92a5aa33548",
+    17421
+  ],
+  "stable_source_after": [
+    "43915f3fc7a6ddd9d5a6b66438a4e9d59ea6cb0752d8e185ec9fc92a5aa33548",
+    17421
+  ],
+  "candidate_unchanged": true
+}
