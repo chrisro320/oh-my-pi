@@ -1,11 +1,11 @@
 ---
 title: 重做升級流程：補丁全留、檢查砍到 1,000 行
-status: active
+status: review
 created: 2026-11-13
 from: 11-13-omp-18200-upgrade
 base_commit: 0673dfe689ac7fe19381e2471737a622e8ff6aba
 ---
-RESUME: 全部驗收完成（含退役 5 個、0105 精簡）；未安裝，下次升級生效。待本人決定 commit 與結案（建議 done --no-report）。
+RESUME: （待驗收）
 
 - [ ] 暫停
 
@@ -61,3 +61,5 @@ RESUME: 全部驗收完成（含退役 5 個、0105 精簡）；未安裝，下�
 - 2026-11-13 開始實作
 - 2026-11-13 RESUME → 驗收全部完成；待本人看結果後 done（不產 oil-diff 報告）。下次升級：bash patches/upgra…
 - 2026-11-13 RESUME → 全部驗收完成（含退役 5 個、0105 精簡）；未安裝，下次升級生效。待本人決定 commit 與結案（建議 done…
+- 2026-11-13 未附改動報告：本人選擇直接結案，不產生變更報告
+- 2026-11-13 送交驗收
