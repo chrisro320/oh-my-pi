@@ -10,7 +10,7 @@ RESUME: 下次升級時：照做法修 patches/release-launcher.py 的 process_s
   - 恢復條件：下次 OMP 升級
 
 ## 目標
-下次升級 OMP 時一併修 `patches/release-launcher.py`：只要有其他程序剛好起落，閘道就拒絕啟動（「process census unsettled」／「process census changed」），讓 Tern Projects 的 New chat 時好時壞。修完後一般啟動不再被無關程序擋下，真的有舊版 OMP 時仍照舊擋。本人 2026-11-14 決定等下次升級再做，不為此單獨發布。
+下次升級 OMP 時一併修 `patches/release-launcher.py`：只要有其他程序剛好起落，閘道就拒絕啟動（「process census unsettled」／「process census changed」），讓 Tern Projects 的 New chat 時好時壞（實測）。閘道對任何參數都先清點，所以 Projects 的 Resume、Tern 自己開 OMP 等所有經過 `~/.bun/bin/omp` 的啟動都可能同樣被擋（未實測）。修完後一般啟動不再被無關程序擋下，真的有舊版 OMP 時仍照舊擋。本人 2026-11-14 決定等下次升級再做，不為此單獨發布。
 
 ## 驗收
 - [ ] 🎯 背景不斷起落 `/bin/true` 時，`omp --version` 30 次都回「ready for a new process」（修前 30／30 拒絕）
