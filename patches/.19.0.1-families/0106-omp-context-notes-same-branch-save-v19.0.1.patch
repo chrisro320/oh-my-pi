@@ -1,0 +1,41 @@
+--- a/src/tools/context-notes.ts
++++ b/src/tools/context-notes.ts
+@@ -18,6 +18,7 @@
+ 	MAX_CONTEXT_NOTES_BYTES,
+ } from "../session/context-notes";
+ import { cfgCompactionExperimentalContextManagement } from "../session/context-settings";
++import type { SessionEntry } from "../session/session-entries";
+ import type { ToolSession } from ".";
+ import { throwIfAborted } from "./tool-errors";
+ 
+@@ -76,6 +77,21 @@
+ 	return resolveExperimentalContextSession(session) ? new ToolClass(session) : null;
+ }
+ 
++/**
++ * True while the branch observed before the save await still continues: entries appended on the
++ * same path meanwhile (tool start records, concurrent tool results) keep it, while navigating away
++ * from the observed leaf or a compaction/reset boundary after it does not.
++ */
++function sameBranchContinues(branch: readonly SessionEntry[], leafId: string | undefined): boolean {
++	const leafIndex = leafId === undefined ? -1 : branch.findIndex(entry => entry.id === leafId);
++	if (leafId !== undefined && leafIndex < 0) return false;
++	for (let index = leafIndex + 1; index < branch.length; index++) {
++		const { type } = branch[index];
++		if (type === "compaction" || type === "reset_boundary") return false;
++	}
++	return true;
++}
++
+ /** Reads or replaces the current branch's durable experimental notebook. */
+ export class ContextNotesTool implements AgentTool<typeof contextNotesSchema, ContextNotesToolDetails> {
+ 	readonly name = "context_notes";
+@@ -135,7 +151,7 @@
+ 			!ownerId ||
+ 			this.session.getSessionId?.() !== ownerId ||
+ 			manager.getSessionId?.() !== ownerId ||
+-			manager.getBranch().at(-1)?.id !== branchLeafId
++			!sameBranchContinues(manager.getBranch(), branchLeafId)
+ 		) {
+ 			throw new ToolError("Experimental context notes were not saved because the session branch changed.");
+ 		}

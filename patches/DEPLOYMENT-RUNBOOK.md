@@ -5,15 +5,15 @@
 ## 1. 一支指令升級
 
 ```sh
-bash patches/upgrade.sh 18.20.0            # 驗證到「可安裝」為止
-bash patches/upgrade.sh 18.20.0 --install  # 驗證後 prepare → installed smoke → publish
+bash patches/upgrade.sh 19.0.1            # 驗證到「可安裝」為止
+bash patches/upgrade.sh 19.0.1 --install  # 驗證後 prepare → installed smoke → publish
 ```
 
 `upgrade.sh` 在 `/var/tmp/omp-upgrade-<version>/` 下依序執行，每步印出耗時：
 
 | 步驟 | 做什麼 |
 |---|---|
-| a | 版本不同時建立 `.<version>-families`（改檔名／plan.tsv 的 `-v<old>`）、更新 `versions.json`、移除舊目錄；18.20.0 為 no-op |
+| a | 版本不同時建立 `.<version>-families`（改檔名／plan.tsv 的 `-v<old>`）、更新 `versions.json`、移除舊目錄；與登記版本相同時為 no-op |
 | b | `bun install` 精確 `@oh-my-pi/pi-coding-agent@<version>` 到 `pristine/`，拒絕任何 `@oh-my-pi/*` 版本不符；每次從 pristine 重新複製出 `runtime/` |
 | c | 以私有 `HOME` 執行 `apply.sh`（`OMP_PATCH_CANDIDATE=1`）；套不上就列出全部 failing entries 並停止 |
 | d | 重寫 manifest 的 `version`、`archives` 套件清單與 `candidate_tree_sha256` |

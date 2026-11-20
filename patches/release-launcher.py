@@ -54,6 +54,8 @@ def process_snapshot(boot):
                 current = identity(directory, boot)
                 if current["state"] != "Z":
                     snapshot[current["pid"]] = current
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # exited during the census; it owns nothing
         except (OSError, ValueError, IndexError) as error:
             raise RuntimeError("process census unsettled; retry after old owners exit") from error
     return snapshot
@@ -66,34 +68,37 @@ def old_owners(home, release, captured):
     public = str(home / ".bun/bin/omp")
     known = {(row["pid"], row["start_time"], row["boot_id"]) for row in captured if "start_time" in row}
     unresolved = {row["pid"] for row in captured if "start_time" not in row}
-    found = []
-    before = process_snapshot(boot)
-    for pid, current in before.items():
-        directory = Path("/proc") / str(pid)
-        try:
-            if (current["pid"], current["start_time"], boot) in known or current["pid"] in unresolved:
-                found.append(current)
-                continue
-            argv = (directory / "cmdline").read_bytes().split(b"\0")
-            args = [value.decode(errors="replace") for value in argv if value]
-            entry = args[1] if len(args) > 1 and Path(args[0]).name == "bun" else (args[0] if args else "")
-            is_current = entry.startswith(runtime)
-            script = args[2:3] if args[1:2] == ["-I"] else args[1:2]
-            is_launcher = bool(args and Path(args[0]).name.startswith("python") and
-                               script in ([public], [str(release / "bin/omp")]))
-            old_entry = entry.startswith(old_root) or entry == public
-            worker = any(value.startswith("__omp_") or value == "--auth-broker" for value in args)
-            if not is_current and not is_launcher and (old_entry or worker or current["comm"].startswith("omp")):
-                found.append(current)
-        except FileNotFoundError as error:
-            raise RuntimeError("process disappeared during admission census; retry") from error
-        except (PermissionError, ValueError, IndexError):
-            found.append({"pid": int(directory.name), "reason": "unresolved process ownership"})
-    if not found:
-        after = process_snapshot(boot)
-        identities = lambda rows: {(pid, row["start_time"], row["boot_id"]) for pid, row in rows.items()}
-        if identities(before) != identities(after):
-            raise RuntimeError("process census changed; successor ownership requires a fresh launch")
+
+    def scan():
+        found = []
+        for pid, current in process_snapshot(boot).items():
+            directory = Path("/proc") / str(pid)
+            try:
+                if (current["pid"], current["start_time"], boot) in known or current["pid"] in unresolved:
+                    found.append(current)
+                    continue
+                argv = (directory / "cmdline").read_bytes().split(b"\0")
+                args = [value.decode(errors="replace") for value in argv if value]
+                entry = args[1] if len(args) > 1 and Path(args[0]).name == "bun" else (args[0] if args else "")
+                is_current = entry.startswith(runtime)
+                script = args[2:3] if args[1:2] == ["-I"] else args[1:2]
+                is_launcher = bool(args and Path(args[0]).name.startswith("python") and
+                                   script in ([public], [str(release / "bin/omp")]))
+                old_entry = entry.startswith(old_root) or entry == public
+                worker = any(value.startswith("__omp_") or value == "--auth-broker" for value in args)
+                if not is_current and not is_launcher and (old_entry or worker or current["comm"].startswith("omp")):
+                    found.append(current)
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # exited after the snapshot
+            except (PermissionError, ValueError, IndexError):
+                found.append({"pid": pid, "reason": "unresolved process ownership"})
+        return found
+
+    found = scan()
+    # A second pass catches an old owner that appeared during the first; churn of
+    # unrelated, current-release or launcher processes does not refuse the launch.
+    if not found and scan():
+        raise RuntimeError("process census changed; successor ownership requires a fresh launch")
     return sorted(found, key=lambda row: row["pid"])
 
 

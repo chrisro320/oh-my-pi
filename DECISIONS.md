@@ -3,14 +3,15 @@
 現行選擇與理由；能力清單見 [PATCHES.md](patches/PATCHES.md)。
 
 ## 升級與版本支援
-只維護升級目標版本（現為 `18.20.0`）。補丁全部保留、不刪減；升級只管三件事：補丁套得上、套完 omp 正常運作、客製功能還在。原版新版的 bug、邊界情況一律不管、不修（本人 2026-11-13）。
+只維護升級目標版本（現為 `19.0.1`）。補丁全部保留、不刪減；升級只管三件事：補丁套得上、套完 omp 正常運作、客製功能還在。原版新版的 bug、邊界情況不主動找、不自行修；本人回報的，或代理回報且本人同意的，才修（本人 2026-11-13，2026-11-17 釐清）。
 檢查程式合計 ≤ 1,000 行：冒煙測試加上 7 項核心功能檢查（`patches/checks/`）；升級用 `patches/upgrade.sh`，補丁一律零 fuzz 套用，套不上就停下列清單，只 port 該補丁。現行升級流程（18.20.0 花約 8 小時）已由此取代。
-否決：同時維護兩版（本人不退回，只會加倍驗證成本）；替原版找問題、補邊界情況（不是我們的工作，未發現就當不存在）；藉升級刪減補丁（本人要的是減檢查、優化流程）。
+否決：同時維護兩版（本人不退回，只會加倍驗證成本）；未告知本人就替原版找問題、補邊界情況（不是我們的工作，未發現就當不存在）；藉升級刪減補丁（本人要的是減檢查、優化流程）。
 預設採用上游新功能；暫停須有具體衝突證據與重新開啟條件。`task.workerThreads=4`，Codex 採上游 `textVerbosity: low`。
 
 ## 發布與退回
 採不可變 release；安裝／發布須另經核准，舊程序正常退出後重開，不強制接管 owner。新版首次啟動前才可退回前一版，避免舊 OAuth 程式讀取新 journal。
 外掛另部署，保留正式副本的 `/jevify` 英文字串，不整份覆蓋。
+launcher 清點略過途中結束的程序；前後兩次只比對會被當成舊 owner 的程序，不含新版程序與 launcher，無關程序起落不擋啟動。否決：比對全部程序或納入 launcher（Tern 同時開多個 OMP、19.0 常駐程序閒置退出再起都會隨機拒絕）。
 
 ## `/init` 指令覆蓋
 以 `~/.omp/agent/commands/init.md` 同名覆蓋內建 `/init`（使用者層級優先於內建）；產出規則以該檔為準。
@@ -107,6 +108,11 @@ idle 時延至下一次 prompt，不喚醒或要求 continuation；用已持久�
 首次存檔前由靜態 `<context_notes>` 提供分類欄位與合法 status，完成 topic 用 `completed`；read／clear 不提示，非空 save 才附格式與 history 指引，不要求 read-back。
 不新增 status 別名、自動改寫或重複的舊版指示；狀態與欄位契約見 [PATCHES.md](patches/PATCHES.md#82-context-notes-save-gate)。
 事前指引避免猜值，欄位診斷提供實際值與合法選項；保留既有結構與登記保護，不以錯誤狀態換取存檔成功。
+
+## 筆記存檔分支判斷（0106）
+存檔前記下的最後一筆紀錄仍在目前分支、其後沒有 compaction／reset boundary 就放行；session、owner、dispose 判斷不變。不加常駐檢查。
+否決：失敗自動重試（掩蓋症狀）；改排程讓筆記不與 `write` 同批（動到所有工具順序）；第 8 項核心檢查（補丁零 fuzz 套用，上游改到此處會停下）。
+理由：原版（18.20.0、18.22.0）要求最後一筆完全不變；`write` 獨佔排程使筆記晚起跑，自己的 `tool_execution_start` 紀錄落在兩次檢查之間，同批接在 `write` 後 74 次失敗 11 次，換窗前會漏存筆記。
 
 ## Warm subagent revival keeps the persisted system prompt
 warm revival 重用 `session_init.systemPrompt`、還原 `workPoolYieldItems`，不重繪 roster 破壞 prefix；無 init／空 prompt 才沿用 render，不拋錯。

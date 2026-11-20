@@ -1,8 +1,8 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -20,8 +20,10 @@
- import type { GoogleGeminiCliOptions } from "./providers/google-gemini-cli.js";
+@@ -22,8 +22,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex.js";
+ import type { KiroOptions } from "./providers/kiro/stream.js";
  import type { OllamaChatOptions } from "./providers/ollama.js";
 +import type { ReasoningConfig } from "./providers/openai-codex/request-transformer.js";
  import type { OpenAICodexResponsesOptions } from "./providers/openai-codex-responses.js";
@@ -11,18 +11,18 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -853,6 +855,8 @@
+@@ -882,6 +884,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
 +    /** Durable request baseline and historical effort changes; never sent as history items. */
 +    effortControl?: OpenAIEffortControlState<ReasoningConfig["effort"]>;
- }
- /** Anthropic `output_config.effort` level. */
- export type AnthropicOutputEffort = "low" | "medium" | "high" | "xhigh" | "max";
+     /**
+      * Set on a turn whose request was retried after the server refused replayed
+      * encrypted reasoning (key rotation, another credential). That retry carried
 --- a/src/providers/openai-codex-responses.ts
 +++ b/src/providers/openai-codex-responses.ts
-@@ -109,6 +109,7 @@
+@@ -110,6 +110,7 @@
  export { setCodexAttestationProvider } from "./openai-codex-attestation";
  export type { CodexAttestationProvider } from "./openai-codex-attestation";
  import {
@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -726,6 +727,7 @@
+@@ -728,6 +729,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,7 +38,7 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1349,12 +1351,14 @@
+@@ -1352,12 +1354,14 @@
  	options: OpenAICodexResponsesOptions | undefined,
  ): Promise<CodexRequestContext> {
  	const promptCacheKey = getOpenAIPromptCacheKey(options);
@@ -55,7 +55,7 @@
  }
  
  /**
-@@ -1381,6 +1385,16 @@
+@@ -1384,6 +1388,16 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
@@ -72,7 +72,7 @@
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1429,38 +1443,66 @@
+@@ -1432,38 +1446,66 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -153,7 +153,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3172,6 +3214,9 @@
+@@ -3175,6 +3217,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);
@@ -165,9 +165,9 @@
  			output.ttft = completion.firstTokenTime - this.startTime;
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -51,8 +51,10 @@
- import type { GoogleGeminiCliOptions } from "./providers/google-gemini-cli";
+@@ -53,8 +53,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex";
+ import type { KiroOptions } from "./providers/kiro/stream";
  import type { OllamaChatOptions } from "./providers/ollama";
 +import type { ReasoningConfig } from "./providers/openai-codex/request-transformer";
  import type { OpenAICodexResponsesOptions } from "./providers/openai-codex-responses";
@@ -176,12 +176,12 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1087,6 +1089,8 @@
+@@ -1117,6 +1119,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;
 +	/** Durable request baseline and historical effort changes; never sent as history items. */
 +	effortControl?: OpenAIEffortControlState<ReasoningConfig["effort"]>;
- }
- 
- /** Anthropic `output_config.effort` level. */
+ 	/**
+ 	 * Set on a turn whose request was retried after the server refused replayed
+ 	 * encrypted reasoning (key rotation, another credential). That retry carried

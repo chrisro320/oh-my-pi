@@ -1,4 +1,4 @@
-/** Actual selected native addon round trip AND target broker ping/shutdown. */
+/** Actual selected native addon round trip AND target daemon ping/shutdown. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -48,8 +48,14 @@ try {
 	await server?.close();
 	await rm(socketDir, { recursive: true, force: true });
 }
-const brokerPath = `${nm}/pi-coding-agent/src/launch/client.ts`;
-console.error(`OMP_SMOKE_IMPORT ${import.meta.resolve(brokerPath)}`);
-const { smokeTestDaemonBroker } = await import(brokerPath);
-await smokeTestDaemonBroker();
+const daemonPath = `${nm}/pi-coding-agent/src/daemon/client.ts`;
+console.error(`OMP_SMOKE_IMPORT ${import.meta.resolve(daemonPath)}`);
+const { isolateDaemonForSmokeTest, smokeTestDaemon } = await import(daemonPath);
+// Private daemon runtime dir; cleanup shuts that daemon down and removes the dir.
+const cleanupDaemon = await isolateDaemonForSmokeTest();
+try {
+	await smokeTestDaemon();
+} finally {
+	await cleanupDaemon();
+}
 console.log(`OMP_${release as string}_NATIVE_BROKER_OBSERVED`);

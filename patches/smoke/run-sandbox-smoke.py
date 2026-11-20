@@ -4,7 +4,7 @@
   run-sandbox-smoke.py --release REL --out E            # unpublished staged release
 
 version, cli-read (synthetic model, real read tool), native-ipc (real addon and
-broker) and bound-controller (apply.sh --check) run in private copies under
+daemon) and bound-controller (apply.sh --check) run in private copies under
 bwrap --unshare-net with a private HOME/XDG/TMPDIR; no provider request,
 credential or live agent data is used. --out is the JSON receipt that publish
 reads. Exit 0 = every assertion matched; failure/timeout returns 1.
@@ -31,7 +31,7 @@ def assertion(name, row, version, marker, nm):
     if name == "native-ipc":
         return ("OMP_NATIVE_ROUNDTRIP_OBSERVED" in stdout and f"OMP_{version}_NATIVE_BROKER_OBSERVED" in stdout
                 and str(nm / "pi-natives/native/index.js") in stderr
-                and str(nm / "pi-coding-agent/src/launch/client.ts") in stderr)
+                and str(nm / "pi-coding-agent/src/daemon/client.ts") in stderr)
     lines = [line for line in stdout.splitlines() if line.strip()]
     return (len(lines) > 1 and all(line.startswith("APPLIED ") for line in lines)
             and lines[-1] == "APPLIED  bin/omp -> src/cli.ts")

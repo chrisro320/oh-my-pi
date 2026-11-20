@@ -68,7 +68,7 @@
       * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/dist/types/auth/types.d.ts
 +++ b/pi-ai/dist/types/auth/types.d.ts
-@@ -1165,9 +1165,20 @@
+@@ -1183,9 +1183,20 @@
  }
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -92,7 +92,7 @@
      }): Promise<UsageReport[] | null>;
 --- a/pi-ai/dist/types/auth/usage-cache.d.ts
 +++ b/pi-ai/dist/types/auth/usage-cache.d.ts
-@@ -30,6 +30,8 @@
+@@ -38,6 +38,8 @@
      value: T;
      expiresAt: number;
  };
@@ -131,7 +131,7 @@
  import type {
  	ClientUsageReportRequest,
  	ClientUsageReportResponse,
-@@ -261,9 +263,19 @@
+@@ -274,9 +276,19 @@
  	/**
  	 * Fetch broker usage, optionally for one provider, with a timeout sized
  	 * for serialized same-provider account probes.
@@ -152,7 +152,7 @@
  	): Promise<UsageResponse> {
  		const requestedAccountCount = options.maxAccountsPerProvider;
  		const accountCount =
-@@ -272,8 +284,14 @@
+@@ -285,8 +297,14 @@
  				: 1;
  		const perAccountTimeoutMs = Math.max(DEFAULT_TIMEOUT_MS, this.#timeoutMs);
  		const timeoutMs = perAccountTimeoutMs * (accountCount + 1);
@@ -221,15 +221,12 @@
  	 * Store-level hook consumed by `AuthStorage.usage.reports()` — proxies
  	 * to the broker's `/v1/usage` endpoint. Shared per-credential caches and
  	 * cooldowns keep separate clients from multiplying provider probes.
--	 */
--	async fetchUsageReports(signal?: AbortSignal, provider?: Provider): Promise<UsageReport[] | null> {
--		this.#noteActivity();
--		const reports = await raceSignal(this.#loadUsageReports(provider), signal, "auth-broker request aborted");
 +	 *
 +	 * `providers` travels to the broker, so excluded providers are never probed
 +	 * upstream and each filter keeps its own cache and in-flight slot. An
 +	 * explicit empty set answers nothing without touching the broker.
-+	 */
+ 	 */
+-	async fetchUsageReports(signal?: AbortSignal, provider?: Provider): Promise<UsageReport[] | null> {
 +	async fetchUsageReports(options?: {
 +		signal?: AbortSignal;
 +		providers?: readonly Provider[];
@@ -237,7 +234,8 @@
 +		if (options?.signal?.aborted) throw new AIError.AbortError("auth-broker request aborted");
 +		const providers = normalizeUsageProviders(options?.providers);
 +		if (providers?.length === 0) return [];
-+		this.#noteActivity();
+ 		this.#noteActivity();
+-		const reports = await raceSignal(this.#loadUsageReports(provider), signal, "auth-broker request aborted");
 +		const reports = await raceSignal(
 +			this.#loadUsageReports(providers),
 +			options?.signal,
@@ -382,7 +380,7 @@
  	 * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/src/auth/types.ts
 +++ b/pi-ai/src/auth/types.ts
-@@ -1262,9 +1262,20 @@
+@@ -1280,9 +1280,20 @@
  
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -406,7 +404,7 @@
  	}): Promise<UsageReport[] | null>;
 --- a/pi-ai/src/auth/usage-cache.ts
 +++ b/pi-ai/src/auth/usage-cache.ts
-@@ -36,6 +36,13 @@
+@@ -48,6 +48,13 @@
  /** Cached value and its logical expiry; used by UsageService. */
  export type UsageCacheEntry<T> = { value: T; expiresAt: number };
  
@@ -430,7 +428,7 @@
  	oauthUsageRequest,
  	USAGE_FAILURE_BACKOFF_MS,
  	USAGE_HEADER_INGEST_INTERVAL_MS,
-@@ -109,7 +110,16 @@
+@@ -111,7 +112,16 @@
  }
  
  type UsageReportsOptions = {
@@ -447,7 +445,7 @@
  	baseUrlResolver?: (provider: Provider) => string | undefined;
  	signal?: AbortSignal;
  };
-@@ -826,6 +836,13 @@
+@@ -860,6 +870,13 @@
  
  	/** Fetch all providers’ current usage reports, sharing concurrent polls. */
  	async reports(options?: UsageReportsOptions): Promise<UsageReport[] | null> {
@@ -461,7 +459,7 @@
  		// The broker owns its providers' reports; runtime providers registered
  		// only in this process still need local per-credential probes.
  		const storeOverride = this.#deps.store.fetchUsageReports?.bind(this.#deps.store);
-@@ -834,22 +851,21 @@
+@@ -868,22 +885,21 @@
  			// dispatch + credential selection) coalesce into one upstream call.
  			// Each caller's `signal` only cancels THAT caller's await; the
  			// shared upstream fetch runs to completion so peers aren't punished.
@@ -489,7 +487,7 @@
  			if (reports) this.#deps.blocks.reconcileReports(reports);
  			const ownLocal = [...this.#runtimeUsageProviderOverrides.keys(), ...this.#configuredUsageProviders.keys()];
  			if (!reports || ownLocal.length === 0) return reports;
-@@ -859,17 +875,14 @@
+@@ -893,17 +909,14 @@
  			const brokerProviders = new Set(reports.map(report => report.provider));
  			const localProviders = new Set<Provider>();
  			for (const provider of ownLocal) {
@@ -509,6 +507,28 @@
  	}
  
  	/** Probe only the selected providers locally, preserving per-credential caching and cooldowns. */
+--- a/pi-coding-agent/dist/types/session/agent-session-handle.d.ts
++++ b/pi-coding-agent/dist/types/session/agent-session-handle.d.ts
+@@ -9,7 +9,7 @@
+  * view additionally reads {@link AgentViewSession}.
+  */
+ import type { AgentMessage, AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+-import type { Effort, ImageContent, Model, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
++import type { Effort, ImageContent, Model, Provider, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
+ import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
+ import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
+ import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
+@@ -303,8 +303,8 @@
+     getAdvisorCost(): number;
+     /** Whether advisors bill through a subscription. */
+     isAdvisorUsingSubscription(): boolean;
+-    /** Provider usage reports for the active account. */
+-    fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
++    /** Provider usage reports for the active account; `providers` restricts the fan-out (an empty set probes nothing). */
++    fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
+     /** Snapshot of the session's async jobs. */
+     getAsyncJobSnapshot(options?: {
+         recentLimit?: number;
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
 @@ -14,7 +14,7 @@
@@ -519,8 +539,8 @@
 +import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, Provider, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
  import { type Effort } from "@oh-my-pi/pi-ai";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
- import { type EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
-@@ -1657,7 +1657,7 @@
+ import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
+@@ -1735,7 +1735,7 @@
       * a value computed mid-turn cannot persist after the turn ends/aborts.
       */
      get contextUsageRevision(): number;
@@ -529,11 +549,62 @@
      /** The newest usage snapshot, available without a network call. */
      get cachedUsageReports(): UsageReport[] | undefined;
      /** Models whose live `/usage` reports map to a quantitative provider scope. */
+--- a/pi-coding-agent/dist/types/thread/remote-agent-session.d.ts
++++ b/pi-coding-agent/dist/types/thread/remote-agent-session.d.ts
+@@ -33,7 +33,7 @@
+  * with an error naming the worker, and treats `dispose` as already done.
+  */
+ import { type AgentMessage, type AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+-import type { Effort, ImageContent, Model, ServiceTier, UsageReport } from "@oh-my-pi/pi-ai";
++import type { Effort, ImageContent, Model, Provider, ServiceTier, UsageReport } from "@oh-my-pi/pi-ai";
+ import { type ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
+ import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
+ import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
+@@ -163,7 +163,7 @@
+     getGoalModeState(): GoalModeState | undefined;
+     getAdvisorCost(): number;
+     isAdvisorUsingSubscription(): boolean;
+-    fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
++    fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
+     getAsyncJobSnapshot(options?: {
+         recentLimit?: number;
+     }): AsyncJobSnapshot | null;
+--- a/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
++++ b/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
+@@ -44,6 +44,8 @@
+ /** `usage.reports` options on the wire. */
+ export interface WireUsageReportsOptions {
+     provider?: Provider;
++    /** Restrict the fan-out before any provider request; an explicit empty set probes nothing. */
++    providers?: readonly Provider[];
+     baseUrls?: BaseUrlTable;
+     signal?: AbortSignal;
+ }
+--- a/pi-coding-agent/dist/types/thread/session-mirror.d.ts
++++ b/pi-coding-agent/dist/types/thread/session-mirror.d.ts
+@@ -20,7 +20,7 @@
+  * references to the originals.
+  */
+ import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+-import type { Effort, ImageContent, Model, ServiceTierByFamily, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
++import type { Effort, ImageContent, Model, Provider, ServiceTierByFamily, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
+ import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
+ import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
+ import type { TodoPhase } from "@oh-my-pi/pi-tui/tools/todo";
+@@ -245,7 +245,7 @@
+         direction?: "forward" | "backward"
+     ], RoleModelCycleResult | undefined>;
+     applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
+-    fetchUsageReports: RpcMethod<[signal?: AbortSignal], UsageReport[] | null>;
++    fetchUsageReports: RpcMethod<[signal?: AbortSignal, providers?: readonly Provider[]], UsageReport[] | null>;
+     runEphemeralTurn: RpcMethod<[args: EphemeralTurnOptions], EphemeralTurnResult>;
+     exportToHtml: RpcMethod<[outputPath?: string, useUserThemes?: boolean], string>;
+     enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
 --- a/pi-coding-agent/src/modes/status-line-host.ts
 +++ b/pi-coding-agent/src/modes/status-line-host.ts
-@@ -56,7 +56,9 @@
- 	activeAccount: (session, provider) =>
- 		session.modelRegistry?.authStorage?.oauth.identity(provider, session.sessionId),
+@@ -68,7 +68,9 @@
+ 		return sticky?.credentialId !== undefined ? { credentialId: sticky.credentialId } : undefined;
+ 	},
  	canFetchUsageReports: session => typeof session.fetchUsageReports === "function",
 -	fetchUsageReports: (session, signal) => session.fetchUsageReports?.(signal) ?? Promise.resolve(null),
 +	// The status line renders one provider's quota: scope the session fetch to exactly that provider.
@@ -542,9 +613,31 @@
  	resolveActiveRepo: resolveActiveRepoContextSync,
  	lookupPullRequest: cwd =>
  		github.run(cwd, ["pr", "view", "--json", "number,url"], AbortSignal.timeout(GH_COMMAND_TIMEOUT_MS)),
+--- a/pi-coding-agent/src/session/agent-session-handle.ts
++++ b/pi-coding-agent/src/session/agent-session-handle.ts
+@@ -9,7 +9,7 @@
+  * view additionally reads {@link AgentViewSession}.
+  */
+ import type { AgentMessage, AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+-import type { Effort, ImageContent, Model, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
++import type { Effort, ImageContent, Model, Provider, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
+ import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
+ import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
+ import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
+@@ -337,8 +337,8 @@
+ 	getAdvisorCost(): number;
+ 	/** Whether advisors bill through a subscription. */
+ 	isAdvisorUsingSubscription(): boolean;
+-	/** Provider usage reports for the active account. */
+-	fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
++	/** Provider usage reports for the active account; `providers` restricts the fan-out (an empty set probes nothing). */
++	fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
+ 	/** Snapshot of the session's async jobs. */
+ 	getAsyncJobSnapshot(options?: { recentLimit?: number }): AsyncJobSnapshot | null;
+ 	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -66,6 +66,7 @@
+@@ -67,6 +67,7 @@
  	MessageAttribution,
  	Model,
  	OAuthAccountIdentity,
@@ -552,7 +645,7 @@
  	ProviderResponseMetadata,
  	ProviderSessionState,
  	ResetCreditAccountStatus,
-@@ -15275,11 +15276,25 @@
+@@ -15835,11 +15836,25 @@
  		return this.#stats.revision;
  	}
  
@@ -581,7 +674,7 @@
  				if (provider === "google-antigravity") {
  					const mode = cfgProvidersAntigravityEndpoint.get(this.settings);
  					if (mode === "sandbox") {
-@@ -15291,14 +15306,12 @@
+@@ -15851,14 +15866,12 @@
  				return this.#modelRegistry.getProviderBaseUrl?.(provider);
  			},
  			signal,
@@ -602,7 +695,7 @@
  	}
  
  	/** The newest usage snapshot, available without a network call. */
-@@ -15818,14 +15831,17 @@
+@@ -16378,14 +16391,17 @@
  	 * Claude finds its candidates in the usage reports' reset inventory first, so a
  	 * sweep with nothing to salvage lists no Claude account.
  	 */
@@ -623,7 +716,7 @@
  		if (!codexEnabled && !claudeEnabled) return;
  		if (coordinator.sweepInFlight || coordinator.inFlightByAccount.size > 0) return;
  		const now = Date.now();
-@@ -15833,7 +15849,9 @@
+@@ -16393,7 +16409,9 @@
  		coordinator.sweepInFlight = true;
  		coordinator.lastSweepAt = now;
  		coordinator.sweepPromise = (async () => {
@@ -634,7 +727,7 @@
  				try {
  					const statuses = await this.listResetCredits(AbortSignal.timeout(10_000), "openai-codex");
  					const effectiveReports = overlayLiveResetCredits(reports, statuses);
-@@ -15876,6 +15894,19 @@
+@@ -16436,6 +16454,19 @@
  			});
  	}
  
@@ -654,225 +747,6 @@
  	/**
  	 * Export session to HTML.
  	 * @param outputPath Optional output path
---- a/pi-tui/dist/types/status-line/host.d.ts
-+++ b/pi-tui/dist/types/status-line/host.d.ts
-@@ -1,6 +1,6 @@
- import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
- import type { Tool, UsageLimit, UsageReport } from "@oh-my-pi/pi-ai";
--import type { Model } from "@oh-my-pi/pi-catalog/types";
-+import type { Model, Provider } from "@oh-my-pi/pi-catalog/types";
- import type { JobWidgetEntry } from "../tools/job-widget.js";
- import type { CompactionBoundaries } from "./context-usage.js";
- import type { StatusLineSettings, StatusResetExpiry } from "./types.js";
-@@ -185,7 +185,7 @@
-     goalStatusInFooter(session: TSession): boolean;
-     activeAccount(session: TSession, provider: string): StatusAccountIdentity | undefined;
-     canFetchUsageReports(session: TSession): boolean;
--    fetchUsageReports(session: TSession, signal: AbortSignal): Promise<unknown>;
-+    fetchUsageReports(session: TSession, signal: AbortSignal, provider?: Provider): Promise<unknown>;
-     resolveActiveRepo(cwd: string): ActiveRepoContext | null;
-     lookupPullRequest(cwd: string): Promise<{
-         stdout: string;
---- a/pi-tui/src/status-line/component.ts
-+++ b/pi-tui/src/status-line/component.ts
-@@ -6,7 +6,7 @@
- 	scopeAntigravityLimitsForModel,
- } from "@oh-my-pi/pi-ai/usage/google-antigravity";
- import { getNextTimeBasedPricingTransition } from "@oh-my-pi/pi-catalog/models";
--import type { Model, ModelCost } from "@oh-my-pi/pi-catalog/types";
-+import type { Model, ModelCost, Provider } from "@oh-my-pi/pi-catalog/types";
- import type { VcsGitRepo, VcsRepo } from "@oh-my-pi/pi-natives";
- import * as vcs from "@oh-my-pi/pi-natives/vcs";
- import {
-@@ -589,11 +589,18 @@
- const EMPTY_MESSAGES: readonly AgentMessage[] = [];
- const STATUS_USAGE_START_DELAY_MS = 0;
- const STATUS_USAGE_REFRESH_TIMEOUT_MS = 2_000;
-+// Throttle for repaint-triggered usage fetches (keystrokes, git events).
-+// Completed LLM requests bypass it -- see refreshUsageInBackground.
-+const STATUS_USAGE_REFRESH_TTL_MS = 50_000;
- 
- function isContextSegment(segment: StatusLineSegmentId): boolean {
- 	return segment === "context_pct" || segment === "context_total";
- }
- 
-+// Anthropic /oauth/usage rate-limits per IP aggressively (data changes on the
-+// scale of hours): idle repaints stay silent, a turn boundary refreshes at
-+// most once per minute.
-+const ANTHROPIC_USAGE_TURN_GATE_MS = 60_000;
- function hasContextSegment(segments: readonly StatusLineSegmentId[]): boolean {
- 	return segments.includes("context_pct") || segments.includes("context_total");
- }
-@@ -832,7 +839,7 @@
- 	#lastTokensPerSecond: number | null = null;
- 	#lastTokensPerSecondTimestamp: number | null = null;
- 
--	// Provider usage caching (5-min TTL, OAuth/sub only)
-+	// Provider usage caching (turn-aware, OAuth/sub only)
- 	#cachedUsage: {
- 		tier?: string;
- 		fiveHour?: { percent: number; resetMinutes?: number };
-@@ -852,6 +859,9 @@
- 	#usageFetchedAt = 0;
- 	#usageInFlight = false;
- 	#usageStartTimer: Timer | null = null;
-+	// Key of the last completed assistant message we refreshed usage for
-+	// (`timestamp:stopReason`). A new key means a request just burned quota.
-+	#usageLastTurnKey = "";
- 	// A timed-out request may still resolve. Its result remains eligible only
- 	// until a newer request has applied.
- 	#usageRefreshSequence = 0;
-@@ -2142,6 +2152,13 @@
- 	/**
- 	 * Startup redraws only arm a short-delayed task; timeout releases the render
- 	 * cadence while a late successful fetch can still refresh the cached segment.
-+	 *
-+	 * Local semantics retained across the 18.2.10 migration:
-+	 * Other providers throttle repaint-triggered fetches by
-+	 * {@link STATUS_USAGE_REFRESH_TTL_MS}; completed turns bypass that TTL.
-+	 * Anthropic fetches only at cold start or turn boundaries, respecting
-+	 * {@link ANTHROPIC_USAGE_TURN_GATE_MS}. The fan-out is restricted to the
-+	 * active provider, so idle repaints never poll the Anthropic endpoint.
- 	 */
- 	refreshUsageInBackground(): void {
- 		if (this.#disposed) return;
-@@ -2153,17 +2170,59 @@
- 			this.#usageFetchedAt = 0;
- 			this.#cachedUsageContextKey = usageContextKey;
- 		}
-+		// Quota only moves when a request runs: force a refresh once per
-+		// completed assistant message (LLM output finished), bypassing the TTL.
-+		let turnEnded = false;
-+		const messages = session.state.messages;
-+		for (let i = messages.length - 1; i >= 0; i--) {
-+			const message = messages[i];
-+			if (message?.role === "assistant") {
-+				const stopReason = (message as AssistantMessage).stopReason;
-+				if (stopReason) {
-+					const turnKey = `${message.timestamp}:${stopReason}`;
-+					if (turnKey !== this.#usageLastTurnKey) {
-+						this.#usageLastTurnKey = turnKey;
-+						turnEnded = true;
-+					}
-+				}
-+				break;
-+			}
-+		}
-+		// Anthropic's usage endpoint rate-limits per IP at well under 1 RPM and
-+		// its data changes on the scale of hours. Rules:
-+		// - anthropic session, NO turn boundary -> fully silent (zero requests;
-+		//   repaints only rerender the cached numbers)
-+		// - turn-end -> refresh, but throttled to once per minute
-+		// - provider switch / cold start -> one immediate fetch
-+		// Non-anthropic sessions keep the regular 50s repaint cadence with a
-+		// provider whitelist so anthropic is only ever hit by its own turns.
-+		// Re-entry guard (restore of the 0005-era check 0026 dropped): without
-+		// it a cold start or slow fetch lets every repaint dispatch another
-+		// fetchUsageReports while the previous one is still in flight.
-+		const activeProvider = session.state.model?.provider ?? session.model?.provider;
- 		if (this.#usageInFlight || this.#usageStartTimer) return;
--		if (this.#usageFetchedAt > 0 && now - this.#usageFetchedAt < 5 * 60_000) return;
-+		if (activeProvider === "anthropic") {
-+			if (!turnEnded && this.#usageFetchedAt > 0) return;
-+			if (this.#usageFetchedAt > 0 && now - this.#usageFetchedAt < ANTHROPIC_USAGE_TURN_GATE_MS) return;
-+		} else if (
-+			!turnEnded &&
-+			this.#usageFetchedAt > 0 &&
-+			now - this.#usageFetchedAt < STATUS_USAGE_REFRESH_TTL_MS
-+		) {
-+			return;
-+		}
- 		if (!this.host.canFetchUsageReports(session)) return;
-+		// Scope the fetch to the active provider: the statusline segment renders a
-+		// single session's quota, so poll exactly that provider's endpoint(s).
-+		const provider = activeProvider || undefined;
- 		this.#usageInFlight = true;
- 		this.#usageStartTimer = setTimeout(() => {
- 			this.#usageStartTimer = null;
--			void this.#runUsageRefresh(session);
-+			void this.#runUsageRefresh(session, provider);
- 		}, STATUS_USAGE_START_DELAY_MS);
- 	}
- 
--	async #runUsageRefresh(session: TSession): Promise<void> {
-+	async #runUsageRefresh(session: TSession, provider?: Provider): Promise<void> {
- 		if (this.#disposed || this.session !== session) {
- 			this.#usageInFlight = false;
- 			return;
-@@ -2172,7 +2231,7 @@
- 		const signal = AbortSignal.timeout(STATUS_USAGE_REFRESH_TIMEOUT_MS);
- 		let reportsPromise: Promise<unknown> | undefined;
- 		try {
--			reportsPromise = this.host.fetchUsageReports(session, signal);
-+			reportsPromise = this.host.fetchUsageReports(session, signal, provider);
- 			this.#applyUsageRefreshReports(
- 				session,
- 				await this.#raceUsageRefreshWithSignal(reportsPromise, signal),
-@@ -2636,7 +2695,7 @@
- 	): SegmentContext {
- 		const state = this.session.state;
- 
--		// Trigger background fetch (5-min TTL); render uses cached value
-+		// Trigger turn-aware background fetch; render uses cached value
- 		this.refreshUsageInBackground();
- 
- 		// Get usage statistics
---- a/pi-tui/src/status-line/host.ts
-+++ b/pi-tui/src/status-line/host.ts
-@@ -1,6 +1,6 @@
- import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
- import type { Tool, UsageLimit, UsageReport } from "@oh-my-pi/pi-ai";
--import type { Model } from "@oh-my-pi/pi-catalog/types";
-+import type { Model, Provider } from "@oh-my-pi/pi-catalog/types";
- import type { JobWidgetEntry } from "../tools/job-widget";
- import type { CompactionBoundaries } from "./context-usage";
- import type { StatusLineSettings, StatusResetExpiry } from "./types";
-@@ -147,7 +147,12 @@
- 	goalStatusInFooter(session: TSession): boolean;
- 	activeAccount(session: TSession, provider: string): StatusAccountIdentity | undefined;
- 	canFetchUsageReports(session: TSession): boolean;
--	fetchUsageReports(session: TSession, signal: AbortSignal): Promise<unknown>;
-+	/**
-+	 * `provider` narrows the fan-out to one provider's endpoint(s): the status
-+	 * line renders a single session's quota, so a repaint must not poll every
-+	 * provider the account holds.
-+	 */
-+	fetchUsageReports(session: TSession, signal: AbortSignal, provider?: Provider): Promise<unknown>;
- 	resolveActiveRepo(cwd: string): ActiveRepoContext | null;
- 	lookupPullRequest(cwd: string): Promise<{ stdout: string; exitCode: number }>;
- 	calculateTokensPerSecond(messages: readonly AgentMessage[], isStreaming: boolean): number | null;
---- a/pi-coding-agent/src/thread/session-mirror.ts
-+++ b/pi-coding-agent/src/thread/session-mirror.ts
-@@ -20,7 +20,7 @@
-  * references to the originals.
-  */
- import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
--import type { Effort, ImageContent, Model, ServiceTierByFamily, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { Effort, ImageContent, Model, Provider, ServiceTierByFamily, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
- import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
- import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
- import type { TodoPhase } from "@oh-my-pi/pi-tui/tools/todo";
-@@ -274,7 +274,7 @@
- 		RoleModelCycleResult | undefined
- 	>;
- 	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
--	fetchUsageReports: RpcMethod<[signal?: AbortSignal], UsageReport[] | null>;
-+	fetchUsageReports: RpcMethod<[signal?: AbortSignal, providers?: readonly Provider[]], UsageReport[] | null>;
- 	runEphemeralTurn: RpcMethod<[args: EphemeralTurnOptions], EphemeralTurnResult>;
- 	exportToHtml: RpcMethod<[outputPath?: string, useUserThemes?: boolean], string>;
- 	enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
---- a/pi-coding-agent/src/thread/session-publisher.ts
-+++ b/pi-coding-agent/src/thread/session-publisher.ts
-@@ -615,7 +615,8 @@
- 			publisher,
- 			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }),
- 		),
--	fetchUsageReports: async (publisher, signal) => toWireData(await publisher.session.fetchUsageReports(signal)),
-+	fetchUsageReports: async (publisher, signal, providers) =>
-+		toWireData(await publisher.session.fetchUsageReports(signal, providers)),
- 	runEphemeralTurn: async (publisher, args) => toWireData(await publisher.session.runEphemeralTurn(args)),
- 	exportToHtml: async (publisher, outputPath, useUserThemes) =>
- 		publisher.session.exportToHtml(outputPath, useUserThemes),
 --- a/pi-coding-agent/src/thread/remote-agent-session.ts
 +++ b/pi-coding-agent/src/thread/remote-agent-session.ts
 @@ -33,7 +33,7 @@
@@ -884,7 +758,7 @@
  import { AUTO_THINKING, type ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
  import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
  import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
-@@ -641,8 +641,8 @@
+@@ -634,8 +634,8 @@
  		return this.#view.advisorUsingSubscription;
  	}
  
@@ -895,28 +769,6 @@
  	}
  
  	getAsyncJobSnapshot(options?: { recentLimit?: number }): AsyncJobSnapshot | null {
---- a/pi-coding-agent/src/session/agent-session-handle.ts
-+++ b/pi-coding-agent/src/session/agent-session-handle.ts
-@@ -9,7 +9,7 @@
-  * view additionally reads {@link AgentViewSession}.
-  */
- import type { AgentMessage, AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
--import type { Effort, ImageContent, Model, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { Effort, ImageContent, Model, Provider, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
- import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
- import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
- import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
-@@ -345,8 +345,8 @@
- 	getAdvisorCost(): number;
- 	/** Whether advisors bill through a subscription. */
- 	isAdvisorUsingSubscription(): boolean;
--	/** Provider usage reports for the active account. */
--	fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
-+	/** Provider usage reports for the active account; `providers` restricts the fan-out (an empty set probes nothing). */
-+	fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
- 	/** Snapshot of the session's async jobs. */
- 	getAsyncJobSnapshot(options?: { recentLimit?: number }): AsyncJobSnapshot | null;
- 	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/thread/services/auth-protocol.ts
 +++ b/pi-coding-agent/src/thread/services/auth-protocol.ts
 @@ -119,6 +119,8 @@
@@ -987,30 +839,8 @@
  				signal: options?.signal,
  				baseUrlResolver: tableResolver(options?.baseUrls),
  			}),
---- a/pi-coding-agent/dist/types/session/agent-session-handle.d.ts
-+++ b/pi-coding-agent/dist/types/session/agent-session-handle.d.ts
-@@ -9,7 +9,7 @@
-  * view additionally reads {@link AgentViewSession}.
-  */
- import type { AgentMessage, AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
--import type { Effort, ImageContent, Model, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { Effort, ImageContent, Model, Provider, ServiceTier, ToolResultMessage, UsageReport } from "@oh-my-pi/pi-ai";
- import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
- import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
- import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
-@@ -305,8 +305,8 @@
-     getAdvisorCost(): number;
-     /** Whether advisors bill through a subscription. */
-     isAdvisorUsingSubscription(): boolean;
--    /** Provider usage reports for the active account. */
--    fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
-+    /** Provider usage reports for the active account; `providers` restricts the fan-out (an empty set probes nothing). */
-+    fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
-     /** Snapshot of the session's async jobs. */
-     getAsyncJobSnapshot(options?: {
-         recentLimit?: number;
---- a/pi-coding-agent/dist/types/thread/session-mirror.d.ts
-+++ b/pi-coding-agent/dist/types/thread/session-mirror.d.ts
+--- a/pi-coding-agent/src/thread/session-mirror.ts
++++ b/pi-coding-agent/src/thread/session-mirror.ts
 @@ -20,7 +20,7 @@
   * references to the originals.
   */
@@ -1020,43 +850,211 @@
  import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
  import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
  import type { TodoPhase } from "@oh-my-pi/pi-tui/tools/todo";
-@@ -251,7 +251,7 @@
-         direction?: "forward" | "backward"
-     ], RoleModelCycleResult | undefined>;
-     applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
--    fetchUsageReports: RpcMethod<[signal?: AbortSignal], UsageReport[] | null>;
-+    fetchUsageReports: RpcMethod<[signal?: AbortSignal, providers?: readonly Provider[]], UsageReport[] | null>;
-     runEphemeralTurn: RpcMethod<[args: EphemeralTurnOptions], EphemeralTurnResult>;
-     exportToHtml: RpcMethod<[outputPath?: string, useUserThemes?: boolean], string>;
-     enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
---- a/pi-coding-agent/dist/types/thread/remote-agent-session.d.ts
-+++ b/pi-coding-agent/dist/types/thread/remote-agent-session.d.ts
-@@ -33,7 +33,7 @@
-  * with an error naming the worker, and treats `dispose` as already done.
-  */
- import { type AgentMessage, type AgentTool, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
--import type { Effort, ImageContent, Model, ServiceTier, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { Effort, ImageContent, Model, Provider, ServiceTier, UsageReport } from "@oh-my-pi/pi-ai";
- import { type ConfiguredThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
- import type { IrcMessage } from "@oh-my-pi/pi-tui/tools/irc";
- import type { JobWidgetEntry } from "@oh-my-pi/pi-tui/tools/job-widget";
-@@ -164,7 +164,7 @@
-     getGoalModeState(): GoalModeState | undefined;
-     getAdvisorCost(): number;
-     isAdvisorUsingSubscription(): boolean;
--    fetchUsageReports(signal?: AbortSignal): Promise<UsageReport[] | null>;
-+    fetchUsageReports(signal?: AbortSignal, providers?: readonly Provider[]): Promise<UsageReport[] | null>;
-     getAsyncJobSnapshot(options?: {
-         recentLimit?: number;
-     }): AsyncJobSnapshot | null;
---- a/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
-+++ b/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
-@@ -44,6 +44,8 @@
- /** `usage.reports` options on the wire. */
- export interface WireUsageReportsOptions {
-     provider?: Provider;
-+    /** Restrict the fan-out before any provider request; an explicit empty set probes nothing. */
-+    providers?: readonly Provider[];
-     baseUrls?: BaseUrlTable;
-     signal?: AbortSignal;
+@@ -262,7 +262,7 @@
+ 		RoleModelCycleResult | undefined
+ 	>;
+ 	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
+-	fetchUsageReports: RpcMethod<[signal?: AbortSignal], UsageReport[] | null>;
++	fetchUsageReports: RpcMethod<[signal?: AbortSignal, providers?: readonly Provider[]], UsageReport[] | null>;
+ 	runEphemeralTurn: RpcMethod<[args: EphemeralTurnOptions], EphemeralTurnResult>;
+ 	exportToHtml: RpcMethod<[outputPath?: string, useUserThemes?: boolean], string>;
+ 	enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
+--- a/pi-coding-agent/src/thread/session-publisher.ts
++++ b/pi-coding-agent/src/thread/session-publisher.ts
+@@ -613,7 +613,8 @@
+ 			publisher,
+ 			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }),
+ 		),
+-	fetchUsageReports: async (publisher, signal) => toWireData(await publisher.session.fetchUsageReports(signal)),
++	fetchUsageReports: async (publisher, signal, providers) =>
++		toWireData(await publisher.session.fetchUsageReports(signal, providers)),
+ 	runEphemeralTurn: async (publisher, args) => toWireData(await publisher.session.runEphemeralTurn(args)),
+ 	exportToHtml: async (publisher, outputPath, useUserThemes) =>
+ 		publisher.session.exportToHtml(outputPath, useUserThemes),
+--- a/pi-tui/dist/types/status-line/host.d.ts
++++ b/pi-tui/dist/types/status-line/host.d.ts
+@@ -1,6 +1,6 @@
+ import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+ import type { Tool, UsageLimit, UsageReport } from "@oh-my-pi/pi-ai";
+-import type { Model } from "@oh-my-pi/pi-catalog/types";
++import type { Model, Provider } from "@oh-my-pi/pi-catalog/types";
+ import type { JobWidgetEntry } from "../tools/job-widget.js";
+ import type { CompactionBoundaries } from "./context-usage.js";
+ import type { StatusLineSettings, StatusResetExpiry } from "./types.js";
+@@ -192,7 +192,7 @@
+     goalStatusInFooter(session: TSession): boolean;
+     activeAccount(session: TSession, provider: string): StatusAccountIdentity | undefined;
+     canFetchUsageReports(session: TSession): boolean;
+-    fetchUsageReports(session: TSession, signal: AbortSignal): Promise<unknown>;
++    fetchUsageReports(session: TSession, signal: AbortSignal, provider?: Provider): Promise<unknown>;
+     resolveActiveRepo(cwd: string): ActiveRepoContext | null;
+     lookupPullRequest(cwd: string): Promise<{
+         stdout: string;
+--- a/pi-tui/src/status-line/component.ts
++++ b/pi-tui/src/status-line/component.ts
+@@ -6,7 +6,7 @@
+ 	scopeAntigravityLimitsForModel,
+ } from "@oh-my-pi/pi-ai/usage/google-antigravity";
+ import { getNextTimeBasedPricingTransition } from "@oh-my-pi/pi-catalog/models";
+-import type { Model, ModelCost } from "@oh-my-pi/pi-catalog/types";
++import type { Model, ModelCost, Provider } from "@oh-my-pi/pi-catalog/types";
+ import type { VcsGitRepo, VcsRepo } from "@oh-my-pi/pi-natives";
+ import * as vcs from "@oh-my-pi/pi-natives/vcs";
+ import {
+@@ -601,11 +601,18 @@
+ const EMPTY_MESSAGES: readonly AgentMessage[] = [];
+ const STATUS_USAGE_START_DELAY_MS = 0;
+ const STATUS_USAGE_REFRESH_TIMEOUT_MS = 2_000;
++// Throttle for repaint-triggered usage fetches (keystrokes, git events).
++// Completed LLM requests bypass it -- see refreshUsageInBackground.
++const STATUS_USAGE_REFRESH_TTL_MS = 50_000;
+ 
+ function isContextSegment(segment: StatusLineSegmentId): boolean {
+ 	return segment === "context_pct" || segment === "context_total";
  }
+ 
++// Anthropic /oauth/usage rate-limits per IP aggressively (data changes on the
++// scale of hours): idle repaints stay silent, a turn boundary refreshes at
++// most once per minute.
++const ANTHROPIC_USAGE_TURN_GATE_MS = 60_000;
+ function hasContextSegment(segments: readonly StatusLineSegmentId[]): boolean {
+ 	return segments.includes("context_pct") || segments.includes("context_total");
+ }
+@@ -844,7 +851,7 @@
+ 	#lastTokensPerSecond: number | null = null;
+ 	#lastTokensPerSecondTimestamp: number | null = null;
+ 
+-	// Provider usage caching (5-min TTL, OAuth/sub only)
++	// Provider usage caching (turn-aware, OAuth/sub only)
+ 	#cachedUsage: {
+ 		tier?: string;
+ 		fiveHour?: { percent: number; resetMinutes?: number };
+@@ -864,6 +871,9 @@
+ 	#usageFetchedAt = 0;
+ 	#usageInFlight = false;
+ 	#usageStartTimer: Timer | null = null;
++	// Key of the last completed assistant message we refreshed usage for
++	// (`timestamp:stopReason`). A new key means a request just burned quota.
++	#usageLastTurnKey = "";
+ 	// A timed-out request may still resolve. Its result remains eligible only
+ 	// until a newer request has applied.
+ 	#usageRefreshSequence = 0;
+@@ -2165,6 +2175,13 @@
+ 	/**
+ 	 * Startup redraws only arm a short-delayed task; timeout releases the render
+ 	 * cadence while a late successful fetch can still refresh the cached segment.
++	 *
++	 * Local semantics retained across the 18.2.10 migration:
++	 * Other providers throttle repaint-triggered fetches by
++	 * {@link STATUS_USAGE_REFRESH_TTL_MS}; completed turns bypass that TTL.
++	 * Anthropic fetches only at cold start or turn boundaries, respecting
++	 * {@link ANTHROPIC_USAGE_TURN_GATE_MS}. The fan-out is restricted to the
++	 * active provider, so idle repaints never poll the Anthropic endpoint.
+ 	 */
+ 	refreshUsageInBackground(): void {
+ 		if (this.#disposed) return;
+@@ -2176,17 +2193,59 @@
+ 			this.#usageFetchedAt = 0;
+ 			this.#cachedUsageContextKey = usageContextKey;
+ 		}
++		// Quota only moves when a request runs: force a refresh once per
++		// completed assistant message (LLM output finished), bypassing the TTL.
++		let turnEnded = false;
++		const messages = session.state.messages;
++		for (let i = messages.length - 1; i >= 0; i--) {
++			const message = messages[i];
++			if (message?.role === "assistant") {
++				const stopReason = (message as AssistantMessage).stopReason;
++				if (stopReason) {
++					const turnKey = `${message.timestamp}:${stopReason}`;
++					if (turnKey !== this.#usageLastTurnKey) {
++						this.#usageLastTurnKey = turnKey;
++						turnEnded = true;
++					}
++				}
++				break;
++			}
++		}
++		// Anthropic's usage endpoint rate-limits per IP at well under 1 RPM and
++		// its data changes on the scale of hours. Rules:
++		// - anthropic session, NO turn boundary -> fully silent (zero requests;
++		//   repaints only rerender the cached numbers)
++		// - turn-end -> refresh, but throttled to once per minute
++		// - provider switch / cold start -> one immediate fetch
++		// Non-anthropic sessions keep the regular 50s repaint cadence with a
++		// provider whitelist so anthropic is only ever hit by its own turns.
++		// Re-entry guard (restore of the 0005-era check 0026 dropped): without
++		// it a cold start or slow fetch lets every repaint dispatch another
++		// fetchUsageReports while the previous one is still in flight.
++		const activeProvider = session.state.model?.provider ?? session.model?.provider;
+ 		if (this.#usageInFlight || this.#usageStartTimer) return;
+-		if (this.#usageFetchedAt > 0 && now - this.#usageFetchedAt < 5 * 60_000) return;
++		if (activeProvider === "anthropic") {
++			if (!turnEnded && this.#usageFetchedAt > 0) return;
++			if (this.#usageFetchedAt > 0 && now - this.#usageFetchedAt < ANTHROPIC_USAGE_TURN_GATE_MS) return;
++		} else if (
++			!turnEnded &&
++			this.#usageFetchedAt > 0 &&
++			now - this.#usageFetchedAt < STATUS_USAGE_REFRESH_TTL_MS
++		) {
++			return;
++		}
+ 		if (!this.host.canFetchUsageReports(session)) return;
++		// Scope the fetch to the active provider: the statusline segment renders a
++		// single session's quota, so poll exactly that provider's endpoint(s).
++		const provider = activeProvider || undefined;
+ 		this.#usageInFlight = true;
+ 		this.#usageStartTimer = setTimeout(() => {
+ 			this.#usageStartTimer = null;
+-			void this.#runUsageRefresh(session);
++			void this.#runUsageRefresh(session, provider);
+ 		}, STATUS_USAGE_START_DELAY_MS);
+ 	}
+ 
+-	async #runUsageRefresh(session: TSession): Promise<void> {
++	async #runUsageRefresh(session: TSession, provider?: Provider): Promise<void> {
+ 		if (this.#disposed || this.session !== session) {
+ 			this.#usageInFlight = false;
+ 			return;
+@@ -2195,7 +2254,7 @@
+ 		const signal = AbortSignal.timeout(STATUS_USAGE_REFRESH_TIMEOUT_MS);
+ 		let reportsPromise: Promise<unknown> | undefined;
+ 		try {
+-			reportsPromise = this.host.fetchUsageReports(session, signal);
++			reportsPromise = this.host.fetchUsageReports(session, signal, provider);
+ 			this.#applyUsageRefreshReports(
+ 				session,
+ 				await this.#raceUsageRefreshWithSignal(reportsPromise, signal),
+@@ -2659,7 +2718,7 @@
+ 	): SegmentContext {
+ 		const state = this.session.state;
+ 
+-		// Trigger background fetch (5-min TTL); render uses cached value
++		// Trigger turn-aware background fetch; render uses cached value
+ 		this.refreshUsageInBackground();
+ 
+ 		// Get usage statistics
+--- a/pi-tui/src/status-line/host.ts
++++ b/pi-tui/src/status-line/host.ts
+@@ -1,6 +1,6 @@
+ import type { AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+ import type { Tool, UsageLimit, UsageReport } from "@oh-my-pi/pi-ai";
+-import type { Model } from "@oh-my-pi/pi-catalog/types";
++import type { Model, Provider } from "@oh-my-pi/pi-catalog/types";
+ import type { JobWidgetEntry } from "../tools/job-widget";
+ import type { CompactionBoundaries } from "./context-usage";
+ import type { StatusLineSettings, StatusResetExpiry } from "./types";
+@@ -154,7 +154,12 @@
+ 	goalStatusInFooter(session: TSession): boolean;
+ 	activeAccount(session: TSession, provider: string): StatusAccountIdentity | undefined;
+ 	canFetchUsageReports(session: TSession): boolean;
+-	fetchUsageReports(session: TSession, signal: AbortSignal): Promise<unknown>;
++	/**
++	 * `provider` narrows the fan-out to one provider's endpoint(s): the status
++	 * line renders a single session's quota, so a repaint must not poll every
++	 * provider the account holds.
++	 */
++	fetchUsageReports(session: TSession, signal: AbortSignal, provider?: Provider): Promise<unknown>;
+ 	resolveActiveRepo(cwd: string): ActiveRepoContext | null;
+ 	lookupPullRequest(cwd: string): Promise<{ stdout: string; exitCode: number }>;
+ 	calculateTokensPerSecond(messages: readonly AgentMessage[], isStreaming: boolean): number | null;
