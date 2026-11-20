@@ -12,5 +12,6 @@
 - [待驗收] 11-11-trellis-detach  現行文件不再指向 .trellis — 驗收 3/3
 - [告一段落] 11-13-omp-18200-upgrade  OMP 18.20.0 升級（計畫與實作同一任務） — 停在 18.20.0 已發布安裝（release 18.20.0-c44921d6f845-50ea7524-2fa23fe6），待本人重開 — 原因 流程本身被本人判定有重大問題；剩餘的筆記檢查清理、全量檢查、PATCHES 摘要由 11-13-omp-upgrade-redo 取代，資料庫備份併入該任務的待答題 — 延續自 11-09-omp-18186-upgrade
 - [待驗收] 11-13-omp-upgrade-redo  重做升級流程：補丁全留、檢查砍到 1,000 行 — 驗收 7/7 — 延續自 11-13-omp-18200-upgrade
+- [待驗收] 11-14-release-launcher-census  下次升級：release launcher 清點程序時，其他程序起落不再擋下 OMP — 驗收 4/4
 - [待驗收] 11-17-context-notes-branch-false-alarm  筆記存檔不再誤報「分支已變更」 — 驗收 5/5 — 報告 .tasks/stage/11-17-context-notes-branch-false-alarm/report.html
 - [待驗收] 11-20-omp-upgrade  OMP 升級到 19.0.1（計畫與實作同一任務） — 驗收 4/4 — 報告 .tasks/stage/11-20-omp-upgrade/report.html
