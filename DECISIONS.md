@@ -78,9 +78,10 @@ Codex 與仍啟用的 Antigravity 遇 `403` 時，只沿用該已設定帳號自
 ## Notebook compaction gate removed
 壓縮僅提醒，不以筆記新鮮度擋手動／自動壓縮或 `new_context`；`/compact` 直接 rollover，不強迫存筆記或安排 repair turn。notes-backed rollover 只保留最新已存筆記，未存進度不會自動恢復。
 
-## 45% notebook midpoint checkpoint
-45% 指完整 active context window，在安全 step／整批工具完成後提醒；main 且四個 notebook tools 可用時，每個 compaction/reset boundary 一次，存新 revision 不重置。
+## Notebook 45%／80% checkpoint
+45% 與 80% 指完整 active context window，在安全 step／整批工具完成後提醒；main 且四個 notebook tools 可用時，每個 compaction/reset boundary 各一次，存新 revision 不重置；一次跳過兩檔只送 80%，送過 80% 後不補 45%。
 idle 時延至下一次 prompt，不喚醒或要求 continuation；用已持久化訊息與 in-flight latch 去重，不用 timer、revision 或 process-only 去重。
+80% 低於 `compaction.thresholdPercent` 85，壓縮前仍有機會存；在 200k 視窗上與 runtime 自己的近門檻提醒（約 74% 起）重疊，接受這個重複。
 
 ## Rollover 補回已回覆請求
 補回的最後請求若截斷前（含保留尾段內）已有回覆——文字回覆，或成功的 `write out://` 中途顯示（18.20.0 起）——改送一般使用者訊息：提醒＋第一則回覆（引用資料、`<` 全轉義、最多 2,000 字，超過指向完整歷史）＋原請求（原樣、原順序），不包成插話；只標「已回覆」不標「已完成」。未回覆照舊；父代理指派同樣處理（0104）。

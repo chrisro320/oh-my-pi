@@ -1,15 +1,16 @@
 // @omp-managed-extension
-// Structured notebook retention plus the experimental notebook midpoint reminder.
+// Structured notebook retention plus the experimental notebook checkpoint reminders (45% and 80%).
 // Dormant unless the four rollover tools are active. No compaction hook or
 // freshness veto: speculative compaction and notes-backed rollover stay unchanged.
 //
-// Reminder: one hidden checkpoint at 45% of the full model context window per
-// rollover boundary. After a completed step (its full tool batch done) it is
-// sent as an aside; while the session is settled it is deferred to the next
-// `before_agent_start` instead of waking a reminder-only turn. The delivered
-// custom message is the durable receipt: notebook saves do not rearm it and
-// session reloads do not duplicate it, while a new compaction or reset
-// boundary rearms it. Near-threshold guidance stays runtime-owned.
+// Reminders: one hidden checkpoint at 45% and one at 80% of the full model
+// context window per rollover boundary; a higher checkpoint also covers the
+// lower one, so a jump past both sends only the 80% reminder. After a completed
+// step (its full tool batch done) it is sent as an aside; while the session is
+// settled it is deferred to the next `before_agent_start` instead of waking a
+// reminder-only turn. The delivered custom message is the durable receipt:
+// notebook saves do not rearm it and session reloads do not duplicate it, while
+// a new compaction or reset boundary rearms both. Near-threshold guidance stays runtime-owned.
 //
 // Registered IDs are protected mechanically, not semantically. Every nonempty
 // notebook must carry the index block, and each record must keep a real source
@@ -26,6 +27,17 @@ const MIDPOINT_PROMPT =
 	"checkpoint with the current goal, constraints, decisions, progress, evidence paths, blockers and next " +
 	"steps. Replace the notebook while preserving still-valid information; keep it under 16 KiB. " +
 	"This is a midpoint checkpoint, not a request to call new_context.";
+const LATE_CUSTOM_TYPE = "context-notes-save-gate-late";
+const LATE_PROMPT =
+	"Context usage has reached 80% of the model's context window. Update context_notes at the next safe " +
+	"checkpoint with the current goal, constraints, decisions, progress, evidence paths, blockers and next " +
+	"steps, so the notebook is current before compaction. Replace the notebook while preserving still-valid " +
+	"information; keep it under 16 KiB. This is a late checkpoint, not a request to call new_context.";
+/** Ascending; a delivered checkpoint covers itself and every lower one. */
+const CHECKPOINTS = [
+	{ percent: 45, customType: MIDPOINT_CUSTOM_TYPE, content: MIDPOINT_PROMPT },
+	{ percent: 80, customType: LATE_CUSTOM_TYPE, content: LATE_PROMPT },
+] as const;
 
 /** The parts of a session journal entry this addon reads. */
 export interface JournalEntry {
@@ -235,7 +247,7 @@ function retainIndex(previous: NotebookIndex, next: NotebookIndex | undefined): 
 }
 
 export default function contextNotesSaveGate(pi: ExtensionAPI): void {
-	let midpointBoundary: string | undefined;
+	let reminded: { boundary: string; level: number } | undefined;
 	let pendingWrite: string | undefined;
 
 	const notebookActive = (ctx: ExtensionContext): boolean => {
@@ -249,10 +261,12 @@ export default function contextNotesSaveGate(pi: ExtensionAPI): void {
 		}
 	};
 
-	const dueMidpoint = (ctx: ExtensionContext) => {
+	const dueCheckpoint = (ctx: ExtensionContext) => {
 		if (!notebookActive(ctx)) return undefined;
 		const usage = ctx.getContextUsage();
-		if (!usage || !Number.isFinite(usage.percent) || usage.percent < 45) return undefined;
+		if (!usage || !Number.isFinite(usage.percent)) return undefined;
+		const level = CHECKPOINTS.findLastIndex(checkpoint => usage.percent >= checkpoint.percent);
+		if (level < 0) return undefined;
 		// Live branch view; read only.
 		const entries = ctx.sessionManager.getBranch() as readonly JournalEntry[];
 		let boundaryIndex = entries.length - 1;
@@ -260,18 +274,22 @@ export default function contextNotesSaveGate(pi: ExtensionAPI): void {
 			boundaryIndex--;
 		}
 		const boundary = entries[boundaryIndex]?.id ?? entries[0]?.id ?? "empty";
-		if (midpointBoundary === boundary) return undefined;
+		if (reminded?.boundary === boundary && reminded.level >= level) return undefined;
 		// The delivered custom message itself is the durable receipt; notebook
 		// replacements do not rearm it, and session reloads do not duplicate it.
 		for (let index = entries.length - 1; index > boundaryIndex; index--) {
-			if (entries[index].type === "custom_message" && entries[index].customType === MIDPOINT_CUSTOM_TYPE) return undefined;
+			const entry = entries[index];
+			if (entry.type === "custom_message" && CHECKPOINTS.findIndex(checkpoint => checkpoint.customType === entry.customType) >= level) {
+				return undefined;
+			}
 		}
-		return { boundary, message: { customType: MIDPOINT_CUSTOM_TYPE, content: MIDPOINT_PROMPT, display: false } };
+		const { customType, content } = CHECKPOINTS[level];
+		return { boundary, level, message: { customType, content, display: false } };
 	};
 
 	/** Navigation or reload: per-boundary dedupe is void. */
 	const resetDedupe = (): void => {
-		midpointBoundary = undefined;
+		reminded = undefined;
 		pendingWrite = undefined;
 	};
 
@@ -326,12 +344,12 @@ export default function contextNotesSaveGate(pi: ExtensionAPI): void {
 		pendingWrite = undefined;
 		try {
 			if (ctx.isIdle() || event.message.stopReason === "error" || event.message.stopReason === "aborted") return;
-			const due = dueMidpoint(ctx);
+			const due = dueCheckpoint(ctx);
 			if (!due) return;
 			// A completed step is past its full tool batch. An aside reaches the
 			// next request without steering or starting an idle turn.
 			pi.sendMessage(due.message, { deliverAs: "aside" });
-			midpointBoundary = due.boundary;
+			reminded = { boundary: due.boundary, level: due.level };
 		} catch {
 			// A reminder must not disturb the loop or consume a failed delivery.
 		}
@@ -341,9 +359,9 @@ export default function contextNotesSaveGate(pi: ExtensionAPI): void {
 	pi.on("before_agent_start", (_event, ctx) => {
 		pendingWrite = undefined;
 		try {
-			const due = dueMidpoint(ctx);
+			const due = dueCheckpoint(ctx);
 			if (!due) return undefined;
-			midpointBoundary = due.boundary;
+			reminded = { boundary: due.boundary, level: due.level };
 			return { message: due.message };
 		} catch {
 			return undefined;
