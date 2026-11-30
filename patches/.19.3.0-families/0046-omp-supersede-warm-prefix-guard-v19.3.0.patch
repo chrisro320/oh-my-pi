@@ -1,6 +1,6 @@
 --- a/src/session/session-maintenance.ts
 +++ b/src/session/session-maintenance.ts
-@@ -832,8 +832,27 @@
+@@ -902,8 +902,27 @@
  				// region once the cache is genuinely cold (idle exceeds the 1h TTL).
  				keepBoundaryId,
  				idleFlushMs: PRUNE_IDLE_FLUSH_MS,
@@ -28,5 +28,5 @@
 +				// Deferral, not a capability loss -- nothing accumulates permanently.
 +				suffixTokenLimit: 0,
  				cacheLookbackPositions: model ? resolvePromptCacheLookback(model) : undefined,
- 				convertToLlm,
+ 				convertToLlm: messages => convertToLlm(messages, model),
  			}),

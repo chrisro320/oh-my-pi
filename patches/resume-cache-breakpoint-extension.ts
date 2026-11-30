@@ -34,20 +34,20 @@ import { dirname, join } from "node:path";
 
 const LOG_PATH = process.env.OMP_RESUME_CACHE_LOG ?? join(homedir(), ".omp", "agent", "resume-cache.log");
 
-const XDEV_SECTION = "# xd:// Tool Devices\n";
-const XDEV_CATALOG = "## Additional devices (docs on demand)\n";
-const XDEV_FOOTER = "\n\nRead xd://<tool> for full docs + JSON schema before first use.";
+const COMMANDS_SECTION = "# Tool Commands\n";
+const COMMANDS_CATALOG = "## More commands (help on demand)\n";
+const COMMANDS_FOOTER = "\n\nRun `<tool-name> --help` before first use.";
 
-/** Canonicalize only a complete, unambiguous native xd:// catalog. */
-function stableXdevCatalog(prompt: string): string {
-	const section = prompt.indexOf(XDEV_SECTION);
-	if (section < 0 || prompt.indexOf(XDEV_SECTION, section + XDEV_SECTION.length) >= 0) return prompt;
-	const header = prompt.indexOf(XDEV_CATALOG, section + XDEV_SECTION.length);
-	if (header < 0 || prompt.indexOf(XDEV_CATALOG, header + XDEV_CATALOG.length) >= 0) return prompt;
-	const start = header + XDEV_CATALOG.length;
-	const end = prompt.indexOf(XDEV_FOOTER, start);
+/** Canonicalize only a complete, unambiguous native Tool Commands catalog. */
+function stableToolCommandCatalog(prompt: string): string {
+	const section = prompt.indexOf(COMMANDS_SECTION);
+	if (section < 0 || prompt.indexOf(COMMANDS_SECTION, section + COMMANDS_SECTION.length) >= 0) return prompt;
+	const header = prompt.indexOf(COMMANDS_CATALOG, section + COMMANDS_SECTION.length);
+	if (header < 0 || prompt.indexOf(COMMANDS_CATALOG, header + COMMANDS_CATALOG.length) >= 0) return prompt;
+	const start = header + COMMANDS_CATALOG.length;
+	const end = prompt.indexOf(COMMANDS_FOOTER, start);
 	if (end < 0) return prompt;
-	// Reject examples within fences but allow closed inline-device schema fences.
+	// Reject examples within fences but allow closed inline help fences.
 	let fence: { char: string; length: number } | undefined;
 	let offset = 0;
 	for (const line of prompt.slice(0, header).split("\n")) {
@@ -64,7 +64,7 @@ function stableXdevCatalog(prompt: string): string {
 	const rows = prompt.slice(start, end).split("\n");
 	const names = new Set<string>();
 	for (const row of rows) {
-		const match = /^- xd:\/\/(\S+) — [^\r\n]*$/.exec(row);
+		const match = /^- `([^`\s]+)` — [^\r\n]*$/.exec(row);
 		if (!match || names.has(match[1])) return prompt;
 		names.add(match[1]);
 	}
@@ -110,7 +110,7 @@ function stableProviderPayload(value: unknown): unknown {
 	if (!record(value)) return value;
 	let instructions: string | undefined;
 	if (typeof value.instructions === "string") {
-		const stable = stableXdevCatalog(value.instructions);
+		const stable = stableToolCommandCatalog(value.instructions);
 		if (stable !== value.instructions) instructions = stable;
 	}
 	let system: unknown[] | undefined;
@@ -118,7 +118,7 @@ function stableProviderPayload(value: unknown): unknown {
 		for (let index = 0; index < value.system.length; index++) {
 			const block = value.system[index];
 			if (!record(block) || typeof block.text !== "string") continue;
-			const text = stableXdevCatalog(block.text);
+			const text = stableToolCommandCatalog(block.text);
 			if (text === block.text) continue;
 			system ??= value.system.slice();
 			system[index] = { ...block, text };

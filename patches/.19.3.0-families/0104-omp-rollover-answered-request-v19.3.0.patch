@@ -25,7 +25,7 @@
  import {
  	createBranchSummaryMessage,
  	createCompactionSummaryMessage,
-@@ -28,6 +32,7 @@
+@@ -30,6 +34,7 @@
  	getContextNotesProjection,
  	type ContextNotesUpdate,
  } from "./context-notes";
@@ -33,7 +33,7 @@
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -57,6 +62,136 @@
+@@ -59,6 +64,136 @@
  	);
  }
  
@@ -170,7 +170,7 @@
  function hasLegacySnapcompactFrames(archive: snapcompact.Archive): boolean {
  	return archive.frames.some(frame => frame.font === undefined && frame.variant === undefined);
  }
-@@ -649,7 +784,11 @@
+@@ -706,7 +841,11 @@
  			for (let i = compactionIdx - 1; i > resetBoundaryIdx; i--) {
  				const entry = path[i];
  				if (!isRolloverRequestEntry(entry)) continue;

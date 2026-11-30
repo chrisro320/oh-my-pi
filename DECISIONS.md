@@ -3,7 +3,7 @@
 現行選擇與理由；能力清單見 [PATCHES.md](patches/PATCHES.md)。
 
 ## 升級與版本支援
-只維護升級目標版本（現為 `19.0.1`）。補丁全部保留、不刪減；升級只管三件事：補丁套得上、套完 omp 正常運作、客製功能還在。原版新版的 bug、邊界情況不主動找、不自行修；本人回報的，或代理回報且本人同意的，才修（本人 2026-11-13，2026-11-17 釐清）。
+只維護升級目標版本（現為 `19.3.0`）。補丁全部保留、不刪減；升級只管三件事：補丁套得上、套完 omp 正常運作、客製功能還在。原版新版的 bug、邊界情況不主動找、不自行修；本人回報的，或代理回報且本人同意的，才修（本人 2026-11-13，2026-11-17 釐清）。
 檢查程式合計 ≤ 1,000 行：冒煙測試加上 7 項核心功能檢查（`patches/checks/`）；升級用 `patches/upgrade.sh`，補丁一律零 fuzz 套用，套不上就停下列清單，只 port 該補丁。現行升級流程（18.20.0 花約 8 小時）已由此取代。
 否決：同時維護兩版（本人不退回，只會加倍驗證成本）；未告知本人就替原版找問題、補邊界情況（不是我們的工作，未發現就當不存在）；藉升級刪減補丁（本人要的是減檢查、優化流程）。
 預設採用上游新功能；暫停須有具體衝突證據與重新開啟條件。`task.workerThreads=4`，Codex 採上游 `textVerbosity: low`。
@@ -69,11 +69,12 @@ Usage probe 仍寫 journal；只有其 token endpoint 回覆 status ≥400 且�
 共用 SQLite 採 `synchronous=NORMAL`，僅四個 OAuth 換 token 紀錄交易暫用 `FULL`；不讓每次 worker 寫入都強制落盤。
 
 ## Discovery 403 保留
-Codex 與仍啟用的 Antigravity 遇 `403` 時，只沿用該已設定帳號自身曾成功發現的 rows，`accountAccess` 不借用別人的權限；成功結果含空集合均取代該帳號舊 roster，`401` 不變。
-不恢復已移除／無成功歷史帳號的資格；Google 成功帳號若無 key，整個 union 都移除 per-account hints。沿用 cache TTL，不加重試或保證 generation 成功。
+Codex 遇 `403` 時，只沿用該已設定帳號自身曾成功發現的 rows，`accountAccess` 不借用別人的權限；成功結果含空集合均取代該帳號舊 roster，`401` 不變。19.3.0 上游移除 `google-antigravity`，其 403 保留隨之拿掉。
+不恢復已移除／無成功歷史帳號的資格。沿用 cache TTL，不加重試或保證 generation 成功。
 
 ## Antigravity
-上游 18.18.7 起以「新登入前警告」取代暫停；`18.20.0` 照上游恢復，已存登入直接可用（不會再看到警告），不另加開關。0014／0054 維持退役。
+上游 18.18.7 起以「新登入前警告」取代暫停；`18.20.0` 照上游恢復，已存登入直接可用，不另加開關。0014／0054 維持退役。
+19.3.0 起照上游移除 `google-antigravity` provider，不以補丁保留；本機 Strata 模型的 `compactionModel` 改用預設（本人 2026-11-30）。
 
 ## Notebook compaction gate removed
 壓縮僅提醒，不以筆記新鮮度擋手動／自動壓縮或 `new_context`；`/compact` 直接 rollover，不強迫存筆記或安排 repair turn。notes-backed rollover 只保留最新已存筆記，未存進度不會自動恢復。
@@ -127,9 +128,9 @@ warm revival 重用 `session_init.systemPrompt`、還原 `workPoolYieldItems`，
 所有圖片數量均套 2,000px ceiling，含 Kimi Anthropic shim；保留更嚴 host dimension、payload-byte 上限與既有 decode concurrency，避免跨過 20 張時重編前面的圖片。
 接受大圖解析度降低與切換時一次 prefix 變動；單加 image-count budget 或 shim 不轉送的 override 無效，不另建 family。
 
-## xd:// 目錄順序
-在既有 `resume-cache-breakpoint` 用同一規則正規化 Codex `instructions` 與 Anthropic `system[]` 的完整、無歧義目錄；保留 `cache_control`，已正規化時回傳原 payload，只複製改動的容器。
-重複／有歧義目錄不動；不改 session prompt／tool schema 或用 `before_agent_start` override，避免改變 mount notice／mid-turn rebuild。
+## 工具目錄順序
+`resume-cache-breakpoint` 用同一規則正規化 Codex `instructions` 與 Anthropic `system[]` 的完整、無歧義工具目錄；19.1 起目標是「Tool Commands」段落（取代 `xd://` 目錄）。保留 `cache_control`，已正規化時回傳原 payload，只複製改動的容器。
+否決：讓它隨 19.1 失效（上游仍依啟用順序列出，resume 換序曾造成 281,090 cacheWrite）；改 session prompt／tool schema 或用 `before_agent_start` override（會改變 mount notice／mid-turn rebuild）。重複／有歧義目錄不動（本人 2026-11-30）。
 
 ## Devin request-only audit
 Devin 補丁（0055／0056／0058／0060、0057）自 `18.20.0` 退役；`cache-prefix-audit` 仍保留 Devin adapter（無升級成本），身份與 diff 只存在 request row，response 不借用最後 requester 的 session／diff。`HEADER_DRIFT` 的 session 標記僅 best-effort，不作因果證據。

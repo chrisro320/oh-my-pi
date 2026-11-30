@@ -1,6 +1,6 @@
 --- a/src/providers/anthropic-images.ts
 +++ b/src/providers/anthropic-images.ts
-@@ -8,7 +8,8 @@
+@@ -7,7 +7,8 @@
  import type { Context, ImageContent, Message, Model, TextContent } from "../types";
  
  const ANTHROPIC_MANY_IMAGE_THRESHOLD = 20;
@@ -10,7 +10,7 @@
  /**
   * Image contract of the canonical Anthropic Messages API, used when resolved
   * model policy names no other: 8000px per side ("At least one of the image
-@@ -28,11 +29,8 @@
+@@ -27,11 +28,8 @@
  const ANTHROPIC_IMAGE_RESIZE_ATTEMPTS = 4;
  
  /**
@@ -24,7 +24,7 @@
   */
  interface AnthropicImageCaps {
  	maxDimension: number;
-@@ -51,12 +49,7 @@
+@@ -50,12 +48,7 @@
  	return count;
  }
  
@@ -38,7 +38,7 @@
  const ANTHROPIC_IMAGE_RESIZE_PIXEL_BUDGET = 16_000_000;
  const ANTHROPIC_IMAGE_RESIZE_MAX_CONCURRENCY = 4;
  
-@@ -74,9 +67,8 @@
+@@ -73,9 +66,8 @@
   * Callers keep message objects stable across turns, so without this every
   * request (and every in-provider retry of a fresh turn) re-decodes and
   * re-encodes the same oversized screenshots. A cached value identical to the
@@ -50,7 +50,7 @@
   */
  const anthropicImageResizeCaches = new Map<string, WeakMap<ImageContent, ImageContent>>();
  
-@@ -92,10 +84,9 @@
+@@ -91,10 +83,9 @@
  type ResizeLimiter = <R>(fn: () => Promise<R>) => Promise<R>;
  
  /**
@@ -64,7 +64,7 @@
   */
  function createResizeLimiter(limit: number): ResizeLimiter {
  	let active = 0;
-@@ -219,9 +210,8 @@
+@@ -218,9 +209,8 @@
  }
  
  /**
@@ -76,7 +76,7 @@
   */
  export async function prepareAnthropicImageContext(
  	context: Context,
-@@ -230,13 +220,9 @@
+@@ -229,13 +219,9 @@
  	if (!model.input.includes("image")) return context;
  	const imageCount = countAnthropicImageBlocks(context.messages);
  	if (imageCount === 0) return context;
@@ -92,7 +92,7 @@
  	const maxPayloadBytes = model.compat.maxImagePayloadBytes ?? ANTHROPIC_MAX_IMAGE_PAYLOAD_BYTES;
  	const caps: AnthropicImageCaps = {
  		maxDimension,
-@@ -245,7 +231,9 @@
+@@ -244,7 +230,9 @@
  
  	let changed = false;
  	const state = { resized: 0 };
@@ -105,7 +105,7 @@
  			const next = await resizeAnthropicImageMessage(message, state, limit, caps);
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -3609,7 +3609,7 @@
+@@ -3764,7 +3764,7 @@
  						// Rebuild the client too: the retry must stop advertising the
  						// extended-cache-ttl beta, and that lives in the default headers.
  						({ client, isOAuthToken } = resolveClient());
@@ -114,7 +114,7 @@
  						providerRetryAttempt = 0;
  						output.content.length = 0;
  						output.model = sourceModel.id;
-@@ -3673,7 +3673,7 @@
+@@ -3828,7 +3828,7 @@
  						// Rebuild the client too: the retry must stop advertising the
  						// extended-cache-ttl beta, and that lives in the default headers.
  						({ client, isOAuthToken } = resolveClient());
@@ -123,7 +123,7 @@
  						providerRetryAttempt = 0;
  						output.content.length = 0;
  						output.model = sourceModel.id;
-@@ -4320,22 +4320,28 @@
+@@ -4516,22 +4516,28 @@
  	thinking.budget_tokens = output.budgetTokens;
  }
  
@@ -165,7 +165,7 @@
  		if ("cache_control" in block && block.cache_control != null) return false;
  		blocks[index] = { ...block, cache_control: cloneAnthropicCacheControl(cacheControl) };
  		return true;
-@@ -4343,16 +4349,6 @@
+@@ -4539,16 +4545,6 @@
  	return false;
  }
  
@@ -182,7 +182,7 @@
  
  const ANTHROPIC_MAX_BREAKPOINTS = 4;
  const ANTHROPIC_DECIMATION_INTERVAL = 15;
-@@ -4404,56 +4400,38 @@
+@@ -4600,56 +4596,38 @@
  	const messageEnd = hasTrailingAssistantPad ? trailingIndex - 1 : trailingIndex;
  
  	// A breakpoint caches every preceding byte, not only the decorated message.
@@ -258,7 +258,7 @@
  		if (isConversationalUser(message)) stableUserTurns++;
  	}
  	const stableMessageEnd = markIndex === -1 ? messageEnd : markIndex - 1;
-@@ -4462,22 +4440,23 @@
+@@ -4658,22 +4636,23 @@
  	// being materialized as index arrays: the newest sits `stableUserTurns %
  	// ANTHROPIC_DECIMATION_INTERVAL` conversational turns back from the stable
  	// prefix end and every 15th turn follows it, so the walk stops as soon as the
@@ -294,7 +294,7 @@
  	if (trailingCandidates.length > 0 && appliedCount < messageBudget) {
  		const message = params.messages[trailingCandidates[0]];
  		if (message && applyCacheControlToMessage(message, cacheControl)) {
-@@ -4500,12 +4479,6 @@
+@@ -4696,12 +4675,6 @@
  			}
  		}
  	}

@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -987,6 +987,24 @@
+@@ -1073,6 +1073,24 @@
      reason?: string;
      [key: string]: unknown;
  }
@@ -25,22 +25,22 @@
  export interface UserMessage {
      role: "user";
      content: string | (TextContent | ImageContent)[];
-@@ -1140,6 +1158,12 @@
+@@ -1234,6 +1252,12 @@
+     disabledFeatures?: string[];
      /** Provider-reported input rewrites such as dropped bound-thinking blocks. */
      inputTransformations?: ProviderInputTransformation[];
-     /**
++    /**
 +     * Durable, index-independent client-side thinking omissions after a
 +     * prefix-binding rejection. Legacy records retain their committed omissions;
 +     * server-managed drop reports do not authorize client-side deletion.
 +     */
 +    droppedThinkingReplay?: ProviderDroppedThinkingReplay;
-+    /**
+     /**
       * Controls an Anthropic request declared, recorded on its response so later
       * requests over the same transcript replay a byte-identical prefix.
-      */
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -49,6 +49,7 @@
+@@ -51,6 +51,7 @@
  	ImageContent,
  	Message,
  	Model,
@@ -48,7 +48,7 @@
  	ProviderInputTransformation,
  	ProviderPayload,
  	ProviderSessionState,
-@@ -379,11 +380,7 @@
+@@ -384,11 +385,7 @@
  	 * Cleared on session close.
  	 */
  	cacheControlOptionsUnsupported: boolean;
@@ -61,7 +61,7 @@
  	prefixDroppedThinkingBlocks: Set<string>;
  	/**
  	 * Server-reported `prefix_binding_mismatch` drops already warned about. A
-@@ -531,6 +528,52 @@
+@@ -536,6 +533,52 @@
  	return state;
  }
  
@@ -114,7 +114,7 @@
  function hasStrictAnthropicTools(params: MessageCreateParamsStreaming): boolean {
  	return params.tools?.some(tool => tool.strict === true) ?? false;
  }
-@@ -896,6 +939,10 @@
+@@ -901,6 +944,10 @@
  	 */
  	dropPromptCacheBetas?: boolean;
  	fetch?: FetchImpl;
@@ -124,8 +124,8 @@
 +	wrapWireFetch?: (base: FetchImpl) => FetchImpl;
  	maxRetryDelayMs?: number;
  	sessionId?: string;
- 	/** Working-identity cache key for this credential+host; undefined off the Copilot path. */
-@@ -1653,39 +1700,59 @@
+ 	/** Parent conversation of a side request; routes OpenCode's `x-opencode-session` (see `applyInferenceHeaders`). */
+@@ -1737,39 +1784,59 @@
  	return undefined;
  }
  
@@ -206,7 +206,7 @@
  }
  
  /**
-@@ -1718,31 +1785,6 @@
+@@ -1802,31 +1869,6 @@
  	return keys;
  }
  
@@ -238,7 +238,7 @@
  /** Identify a reported drop by the dropped block's replay key, falling back to its wire path. */
  function reportedDropKey(params: MessageCreateParamsStreaming, path: string | undefined): string | undefined {
  	if (path === undefined) return undefined;
-@@ -1955,20 +1997,23 @@
+@@ -2040,20 +2082,23 @@
  			}
  			const baseUrl = copilotBaseUrl ?? resolveAnthropicBaseUrl(model, apiKey) ?? "https://api.anthropic.com";
  			const supportsEagerToolInputStreaming = resolveEagerToolInputStreamingSupport(model, baseUrl);
@@ -265,7 +265,7 @@
  			let disableStrictTools =
  				(providerSessionState?.strictToolsDisabled ?? false) || (model.compat?.disableStrictTools ?? false);
  			let dropFastMode = providerSessionState?.fastModeDisabled ?? false;
-@@ -3420,7 +3465,13 @@
+@@ -3575,7 +3620,13 @@
  						});
  						prefixBindingRetryAttempted = true;
  						prefixMismatchBehavior = undefined;
@@ -280,7 +280,7 @@
  						params = await rebuildParams(streamFailure);
  						providerRetryAttempt = 0;
  						output.content.length = 0;
-@@ -3429,6 +3480,9 @@
+@@ -3584,6 +3635,9 @@
  						output.upstreamModel = undefined;
  						output.errorMessage = undefined;
  						output.inputTransformations = undefined;
@@ -290,7 +290,7 @@
  						output.providerPayload = undefined;
  						output.usage = createEmptyUsage(copilotDynamicHeaders?.premiumRequests);
  						output.stopReason = "stop";
-@@ -4063,7 +4117,12 @@
+@@ -4273,7 +4327,12 @@
  	// Compression sits beneath the cch rewriter, which must hash the uncompressed
  	// body. Catalog rules scope it to verified hosts (official API, Copilot), so
  	// proxies pass through.
@@ -306,7 +306,7 @@
  	const cchFetch = oauthToken ? wrapFetchForCch(baseFetch) : baseFetch;
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -1230,6 +1230,25 @@
+@@ -1345,6 +1345,25 @@
  	[key: string]: unknown;
  }
  
@@ -332,16 +332,16 @@
  export interface UserMessage {
  	role: "user";
  	content: string | (TextContent | ImageContent)[];
-@@ -1395,6 +1414,12 @@
+@@ -1518,6 +1537,12 @@
+ 	disabledFeatures?: string[];
  	/** Provider-reported input rewrites such as dropped bound-thinking blocks. */
  	inputTransformations?: ProviderInputTransformation[];
- 	/**
++	/**
 +	 * Durable, index-independent client-side thinking omissions after a
 +	 * prefix-binding rejection. Legacy records retain their committed omissions;
 +	 * server-managed drop reports do not authorize client-side deletion.
 +	 */
 +	droppedThinkingReplay?: ProviderDroppedThinkingReplay;
-+	/**
+ 	/**
  	 * Controls an Anthropic request declared, recorded on its response so later
  	 * requests over the same transcript replay a byte-identical prefix.
- 	 */

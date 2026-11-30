@@ -11,7 +11,7 @@
 // derived by replaying the active root-to-leaf branch, never by trusting a write
 // that was not acknowledged.
 //
-// Core contract this plugin binds to (18.3.3 + the paired core patch):
+// Core contract this plugin binds to (19.3.0 + the paired core patch):
 //   - `prepare_user_input` awaited event with { inputId, sessionId, target,
 //     source, submission, text, images, signal }; result { action: "submit",
 //     modelText? } | { action: "cancel" }. Bare `undefined` means "no opinion"
@@ -40,9 +40,8 @@ import type {
 	PrepareUserInputResult,
 	SessionEntry,
 } from "@oh-my-pi/pi-coding-agent";
-import type { Component, OverlayOptions } from "@oh-my-pi/pi-tui";
-import { matchesKey } from "@oh-my-pi/pi-tui/keys";
-import { resolveThinkingLevelForModel } from "@oh-my-pi/pi-tui/thinking";
+import { resolveThinkingLevelForModel } from "@oh-my-pi/pi-coding-agent/thinking/levels";
+import { decodeKey } from "@oh-my-pi/pi-tui/driver/input/keys";
 import { isRecord } from "@oh-my-pi/pi-utils";
 
 // ============================================================================
@@ -83,7 +82,6 @@ const MODAL_MAX_DETAIL_ROWS = 6;
 const MODAL_MIN_PREVIEW_ROWS = 2;
 const MODAL_MAX_PREVIEW_ROWS = 6;
 const MODAL_WIDTH = 72;
-const FALLBACK_TERMINAL_ROWS = 24;
 
 /**
  * Fallback window for a translator model whose catalog entry carries no usable
@@ -599,9 +597,10 @@ function lowEffortProblem(model: Model): string | undefined {
 	return `${modelKey(model)} cannot run at low reasoning effort (${detail}); pick a model whose catalog entry supports low`;
 }
 
-function terminalRows(): number {
-	const rows = process.stdout.rows;
-	return typeof rows === "number" && rows > 0 ? rows : FALLBACK_TERMINAL_ROWS;
+/** Raw input is already split by the host; its mode-specific aliases don't affect Enter or Escape. */
+function translatorKey(data: string): string | undefined {
+	const key = decodeKey(data, { kitty: false, backspaceIsCtrl: false });
+	return key?.kind === "release" ? undefined : key?.id;
 }
 
 function wrapText(text: string, width: number): string[] {
@@ -744,8 +743,9 @@ export default function inputTranslator(pi: ExtensionAPI): void {
 	): () => void {
 		if (ctx.mode !== "tui") return () => undefined;
 		return ctx.ui.onTerminalInput(data => {
-			if (matchesKey(data, "escape")) onDecision("cancel");
-			else if (matchesKey(data, "enter")) onDecision("send-original");
+			const key = translatorKey(data);
+			if (key === "escape") onDecision("cancel");
+			else if (key === "enter") onDecision("send-original");
 			else return undefined;
 			// Consumed: this attempt owns the key, so neither the editor's own
 			// submit nor the global abort handler may act on it.
@@ -793,31 +793,15 @@ export default function inputTranslator(pi: ExtensionAPI): void {
 		}
 		try {
 			return await ctx.ui.custom<TranslatorFailureDecision>(
-				(_tui, theme, _keybindings, done) => {
-					let closed = false;
-					const finish = (decision: TranslatorFailureDecision): void => {
-						if (closed) return;
-						closed = true;
-						done(decision);
-					};
-					const component: Component = {
-						debugKind: "translator-failure",
-						render: (width: number) => renderFailureModal(theme, width, terminalRows(), info),
-						handleInput: (data: string) => {
-							if (matchesKey(data, "enter")) finish("send-original");
-							else if (matchesKey(data, "escape")) finish("retry");
-						},
-						dispose: () => {
-							closed = true;
-						},
-					};
-					return component;
-				},
-				{
-					overlay: true,
-					signal,
-					overlayOptions: { width: MODAL_WIDTH, maxHeight: MODAL_MAX_ROWS + MODAL_MARGIN_ROWS } satisfies OverlayOptions,
-				},
+				(ui, theme, _keybindings, done) => ({
+					render: width => renderFailureModal(theme, Math.min(width, MODAL_WIDTH), ui.size().rows, info),
+					handleInput: data => {
+						const key = translatorKey(data);
+						if (key === "enter") done("send-original");
+						else if (key === "escape") done("retry");
+					},
+				}),
+				{ overlay: true, signal },
 			);
 		} catch {
 			// A rejected custom UI means abort or teardown, never a decision.
@@ -1089,8 +1073,8 @@ export default function inputTranslator(pi: ExtensionAPI): void {
 		const requestAbort = new AbortController();
 		const workSignal = AbortSignal.any([link.signal, requestAbort.signal]);
 		let inFlight: TranslatorInFlightDecision | "cancelled" | undefined;
-		// Raw input runs before the focused component (tui.ts input listeners), so
-		// this listener MUST be off while the failure modal is up: it would consume
+		// Raw terminal input interceptors run before the focused view, so this
+		// listener MUST be off while the failure modal is up: it would consume
 		// the modal's own Enter/Escape and never reach `done`.
 		const startKeys = (): void => {
 			stopKeys = watchInFlightKeys(ctx, decision => {

@@ -30,11 +30,11 @@
  /** Reads or replaces the current branch's durable experimental notebook. */
  export class ContextNotesTool implements AgentTool<typeof contextNotesSchema, ContextNotesToolDetails> {
  	readonly name = "context_notes";
-@@ -135,7 +151,7 @@
- 			!ownerId ||
+@@ -140,7 +156,7 @@
  			this.session.getSessionId?.() !== ownerId ||
  			manager.getSessionId?.() !== ownerId ||
--			manager.getBranch().at(-1)?.id !== branchLeafId
+ 			manager.branchNavigationRevision !== navigationRevision ||
+-			(branchLeafId !== undefined && !manager.getBranch().some(entry => entry.id === branchLeafId))
 +			!sameBranchContinues(manager.getBranch(), branchLeafId)
  		) {
  			throw new ToolError("Experimental context notes were not saved because the session branch changed.");

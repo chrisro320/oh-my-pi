@@ -1,28 +1,28 @@
 # omp 補丁台帳（現況）
 
-本文件只描述目前有效的單一計畫：**19.0.1**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
+本文件只描述目前有效的單一計畫：**19.3.0**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.0.1 | `.19.0.1-families/plan.tsv` + `manifest.json` | 34（27 本機＋7 上游採用） | 14 | 14 |
+| 19.3.0 | `.19.3.0-families/plan.tsv` + `manifest.json` | 34（27 本機＋7 上游採用） | 14 | 14 |
 
 ## 1. 指令
 
 | 目的 | 指令 |
 |---|---|
-| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.0.1` |
-| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.0.1 --install` |
-| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.0.1 bash patches/apply.sh --check` |
-| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.0.1 bash patches/apply.sh` / `--revert` |
+| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.3.0` |
+| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.3.0 --install` |
+| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.3.0 bash patches/apply.sh --check` |
+| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.3.0 bash patches/apply.sh` / `--revert` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
 - `OMP_PATCH_VERSION` 未設時，`apply.sh` 以 installed `pi-coding-agent` 的版本精確路由。
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.0.1 能力表（34 項：27 本機＋7 上游採用）
+## 2. 19.3.0 能力表（34 項：27 本機＋7 上游採用）
 
-`family patch` 欄是 `patches/.19.0.1-families/` 下的檔名去掉 `-v19.0.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
+`family patch` 欄是 `patches/.19.3.0-families/` 下的檔名去掉 `-v19.3.0.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
 | id | 行為 | family patch |
 |---|---|---|
