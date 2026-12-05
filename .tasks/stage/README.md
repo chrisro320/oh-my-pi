@@ -15,3 +15,5 @@
 - [待驗收] 11-14-release-launcher-census  下次升級：release launcher 清點程序時，其他程序起落不再擋下 OMP — 驗收 4/4
 - [待驗收] 11-17-context-notes-branch-false-alarm  筆記存檔不再誤報「分支已變更」 — 驗收 5/5 — 報告 .tasks/stage/11-17-context-notes-branch-false-alarm/report.html
 - [待驗收] 11-20-omp-upgrade  OMP 升級到 19.0.1（計畫與實作同一任務） — 驗收 4/4 — 報告 .tasks/stage/11-20-omp-upgrade/report.html
+- [待驗收] 11-30-omp-1930-upgrade  OMP 升級到 19.3.0（計畫與實作同一任務） — 驗收 5/5 — 報告 .tasks/stage/11-30-omp-1930-upgrade/report.html — 延續自 11-20-omp-upgrade
+- [待驗收] 12-05-omp-1944-upgrade  OMP 升級到 19.4.4（計畫與實作同一任務） — 驗收 5/5 — 報告 .tasks/stage/12-05-omp-1944-upgrade/report.html — 延續自 11-30-omp-1930-upgrade
