@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -22,8 +22,10 @@
+@@ -24,8 +24,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex.js";
  import type { KiroOptions } from "./providers/kiro/stream.js";
  import type { OllamaChatOptions } from "./providers/ollama.js";
@@ -11,7 +11,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -911,6 +913,8 @@
+@@ -943,6 +945,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
@@ -22,7 +22,7 @@
       * encrypted reasoning (key rotation, another credential). That retry carried
 --- a/src/providers/openai-codex-responses.ts
 +++ b/src/providers/openai-codex-responses.ts
-@@ -111,6 +111,7 @@
+@@ -112,6 +112,7 @@
  export { setCodexAttestationProvider } from "./openai-codex-attestation";
  export type { CodexAttestationProvider } from "./openai-codex-attestation";
  import {
@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -730,6 +731,7 @@
+@@ -738,6 +739,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,7 +38,7 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1379,12 +1381,14 @@
+@@ -1373,12 +1375,14 @@
  	options: OpenAICodexResponsesOptions | undefined,
  ): Promise<CodexRequestContext> {
  	const promptCacheKey = getOpenAIPromptCacheKey(options);
@@ -55,7 +55,7 @@
  }
  
  /**
-@@ -1411,6 +1415,16 @@
+@@ -1405,6 +1409,16 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
@@ -72,7 +72,7 @@
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1459,38 +1473,66 @@
+@@ -1453,38 +1467,66 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -153,7 +153,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3211,6 +3253,9 @@
+@@ -3166,6 +3208,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);
@@ -165,7 +165,7 @@
  			output.ttft = completion.firstTokenTime - this.startTime;
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -53,8 +53,10 @@
+@@ -55,8 +55,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex";
  import type { KiroOptions } from "./providers/kiro/stream";
  import type { OllamaChatOptions } from "./providers/ollama";
@@ -176,7 +176,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1171,6 +1173,8 @@
+@@ -1203,6 +1205,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;

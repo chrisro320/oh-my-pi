@@ -8,7 +8,7 @@
  import type { Provider } from "../types.js";
  import type { ClientUsageIdentity, ObservedUsageEntry, UsageReport } from "../usage.js";
  import { type AuthBrokerClient } from "./client.js";
-@@ -101,13 +100,12 @@
+@@ -101,22 +100,12 @@
      deleteCredentialBlocks(credentialId: number): void;
      cleanExpiredCredentialBlocks(nowMs: number): void;
      /**
@@ -21,11 +21,20 @@
       */
      updateAuthCredential(id: number, credential: AuthCredential): void;
      deleteAuthCredential(id: number, disabledCause: string): Promise<boolean>;
--    tryDisableAuthCredentialIfMatches(id: number, _expectedData: string, disabledCause: string): boolean;
+-    /**
+-     * Compare-and-set against the mirrored snapshot: a row a peer rotated (and the
+-     * broker already re-published) no longer matches `expectedData`, so it stays.
+-     * A match removes the row optimistically and asks the broker to disable it
+-     * under the same compare-and-set, which catches rotations this client has not
+-     * yet received; on a broker-side mismatch the snapshot is re-fetched so the
+-     * row reappears. Brokers predating `disable-if-matches` disable by id, so
+-     * there those unseen rotations are not guarded.
+-     */
+-    tryDisableAuthCredentialIfMatches(id: number, expectedData: string, disabledCause: string): boolean;
      waitForFreshSnapshot(maxWaitMs: number, opts?: {
          signal?: AbortSignal;
      }): Promise<boolean>;
-@@ -149,7 +147,7 @@
+@@ -158,7 +147,7 @@
       * the broker-redacted credential with {@link REMOTE_REFRESH_SENTINEL} in
       * the `refresh` slot.
       */
@@ -36,7 +45,7 @@
       * to the broker's `/v1/usage` endpoint. Shared per-credential caches and
 --- a/pi-ai/dist/types/auth/oauth.d.ts
 +++ b/pi-ai/dist/types/auth/oauth.d.ts
-@@ -5,7 +5,7 @@
+@@ -6,7 +6,7 @@
  import type { CredentialPool } from "./pool.js";
  import type { OAuthRefresher } from "./refresh.js";
  import type { CredentialSelector } from "./select.js";
@@ -45,7 +54,7 @@
  /** Dependencies used by the OAuth account operations. */
  export interface OAuthAccountsDeps {
      pool: CredentialPool;
-@@ -94,4 +94,8 @@
+@@ -96,4 +96,8 @@
      refresh(id: number, signal?: AbortSignal, options?: OAuthRefreshByIdOptions): Promise<AuthCredentialSnapshotEntry>;
      /** Refresh one stored OAuth credential through the durable ownership path. */
      refreshStored<T extends OAuthCredential = OAuthCredential>(provider: string, options: StoredOAuthRefreshOptions<T>): Promise<StoredOAuthRefreshResult<T>>;
@@ -56,7 +65,7 @@
  }
 --- a/pi-ai/dist/types/auth/pool.d.ts
 +++ b/pi-ai/dist/types/auth/pool.d.ts
-@@ -222,8 +222,7 @@
+@@ -230,8 +230,7 @@
      upsert(provider: string, credential: AuthCredential): Promise<AuthCredentialSnapshotEntry[]>;
      /**
       * Find the stored credential id matching a {@link UsageCredential} so the
@@ -111,7 +120,7 @@
  import type { AuthCredential, DisabledCredentialSummary, OAuthCredential, StoredAuthCredential, StoredCredentialBlock } from "./types.js";
  import type { OAuthCredentials } from "../registry/oauth/types.js";
  import type { ClientUsageReport, ClientUsageSummary, UsageHistoryEntry, UsageHistoryQuery } from "../usage.js";
-@@ -149,6 +149,30 @@
+@@ -156,6 +156,30 @@
      getCredentialRefreshLeaseHolder(credentialId: number): CredentialRefreshLeaseHolder | undefined;
      handBackCredentialRefreshLease(credentialId: number, owner: string, holder: CredentialRefreshLeaseHolder): boolean;
      releaseCredentialRefreshLease(credentialId: number, owner: string): void;
@@ -337,7 +346,7 @@
  }
  /** A saved-reset option bound to one provider and durable stored credential. */
  export interface ResetCreditTarget {
-@@ -1076,6 +1114,46 @@
+@@ -1090,6 +1128,46 @@
      /** Why the provider's sign-out hook failed (a revocation it did not confirm); the login is removed regardless. */
      signOutError?: string;
  }
@@ -384,7 +393,7 @@
  /** OAuth login, access, account identity, and refresh operations. */
  export interface OAuthApi {
      /**
-@@ -1166,8 +1244,30 @@
+@@ -1180,8 +1258,30 @@
      refresh(id: number, signal?: AbortSignal, options?: OAuthRefreshByIdOptions): Promise<AuthCredentialSnapshotEntry>;
      /**
       * Refresh one stored OAuth credential under durable row ownership.
@@ -481,7 +490,15 @@
  export declare const anthropicIdentityHook: AfterExchangeHook;
 --- a/pi-ai/src/auth-broker/remote-store.ts
 +++ b/pi-ai/src/auth-broker/remote-store.ts
-@@ -23,7 +23,6 @@
+@@ -9,7 +9,6 @@
+  */
+ import * as os from "node:os";
+ import { getAppName, getInstallId, logger, postmortem } from "@oh-my-pi/pi-utils";
+-import { credentialDataMatches } from "../auth/sqlite-credential-store";
+ import type { AuthCredentialStore } from "../auth/store";
+ import { normalizeUsageProviders } from "../auth/usage-cache";
+ import {
+@@ -24,7 +23,6 @@
  	type StoredCredentialBlock,
  } from "../auth/types";
  import * as AIError from "../error";
@@ -489,7 +506,7 @@
  import type { Provider } from "../types";
  import type { ClientUsageIdentity, ObservedUsageEntry, UsageReport } from "../usage";
  import { raceSignal } from "../auth/abort";
-@@ -944,9 +943,9 @@
+@@ -939,9 +937,9 @@
  	}
  
  	/**
@@ -502,25 +519,41 @@
  	 */
  	updateAuthCredential(id: number, credential: AuthCredential): void {
  		this.#noteActivity();
-@@ -968,17 +967,6 @@
+@@ -963,33 +961,6 @@
  		return true;
  	}
  
--	tryDisableAuthCredentialIfMatches(id: number, _expectedData: string, disabledCause: string): boolean {
+-	/**
+-	 * Compare-and-set against the mirrored snapshot: a row a peer rotated (and the
+-	 * broker already re-published) no longer matches `expectedData`, so it stays.
+-	 * A match removes the row optimistically and asks the broker to disable it
+-	 * under the same compare-and-set, which catches rotations this client has not
+-	 * yet received; on a broker-side mismatch the snapshot is re-fetched so the
+-	 * row reappears. Brokers predating `disable-if-matches` disable by id, so
+-	 * there those unseen rotations are not guarded.
+-	 */
+-	tryDisableAuthCredentialIfMatches(id: number, expectedData: string, disabledCause: string): boolean {
 -		this.#noteActivity();
 -		const found = this.#snapshot.credentials.find(entry => entry.id === id);
--		if (!found) return false;
+-		if (!found || !credentialDataMatches(found.provider, found.credential, expectedData)) return false;
 -		this.#removeCredentialById(id);
--		void this.#client.disableCredential(id, disabledCause).catch(error => {
--			logger.warn("auth-broker disable propagation failed", { id, error: String(error) });
--		});
+-		void this.#client
+-			.disableCredentialIfMatches(id, expectedData, disabledCause)
+-			.then(outcome => {
+-				if (outcome === "disabled") return;
+-				logger.info("auth-broker disable refused: credential changed on broker", { id });
+-				return this.refreshSnapshot();
+-			})
+-			.catch(error => {
+-				logger.warn("auth-broker disable propagation failed", { id, error: String(error) });
+-			});
 -		return true;
 -	}
 -
  	async waitForFreshSnapshot(maxWaitMs: number, opts: { signal?: AbortSignal } = {}): Promise<boolean> {
  		this.#noteActivity();
  		const previousGeneration = this.#generation;
-@@ -1370,23 +1358,21 @@
+@@ -1381,23 +1352,21 @@
  		_credential: OAuthCredential,
  		signal?: AbortSignal,
  		reason?: OAuthRefreshReason,
@@ -634,7 +667,7 @@
  	OAuthRefreshByIdOptions,
  	OAuthSignOutOptions,
  	OAuthSignOutResult,
-@@ -415,4 +418,14 @@
+@@ -419,4 +422,14 @@
  	): Promise<StoredOAuthRefreshResult<T>> {
  		return this.#deps.refresher.refreshStored(provider, options);
  	}
@@ -651,7 +684,7 @@
  }
 --- a/pi-ai/src/auth/pool.ts
 +++ b/pi-ai/src/auth/pool.ts
-@@ -314,21 +314,13 @@
+@@ -304,21 +304,13 @@
  			grouped.set(record.provider, list);
  		}
  
@@ -677,7 +710,7 @@
  			this.replace(provider, entries, false);
  			removedProviders.delete(provider);
  		}
-@@ -505,7 +497,7 @@
+@@ -495,7 +487,7 @@
  		const target = entries[index];
  		const serialized = serializeCredential(provider, expectedCredential);
  		if (!serialized) return false;
@@ -686,7 +719,7 @@
  		if (!disabled) return false;
  		const updated = entries.filter((_value, idx) => idx !== index);
  		this.replace(provider, updated);
-@@ -852,8 +844,7 @@
+@@ -871,8 +863,7 @@
  
  	/**
  	 * Find the stored credential id matching a {@link UsageCredential} so the
@@ -725,9 +758,9 @@
  } from "./types";
  
  /**
-@@ -105,6 +114,28 @@
- 
- type LeasedExchangeOutcome<T extends OAuthCredential> = { result: StoredOAuthRefreshResult<T> } | { failure: unknown };
+@@ -109,6 +118,28 @@
+ 	| { settled: StoredOAuthRefreshResult<T> }
+ 	| { row: StoredAuthCredential; current: T };
  
 +/**
 + * Durable unknown-outcome replay protection is intentionally limited to
@@ -754,7 +787,7 @@
  type OrganizationScope = Pick<
  	OAuthCredentials,
  	"orgId" | "region" | "inferenceRegion" | "activeOrganizationId" | "orgName"
-@@ -182,6 +213,8 @@
+@@ -186,6 +217,8 @@
  	#pendingRefreshes = new Set<Promise<unknown>>();
  	#cancelRefreshCleanup?: () => void;
  	#shuttingDown = false;
@@ -763,7 +796,7 @@
  
  	constructor(deps: OAuthRefresherDeps) {
  		this.#deps = deps;
-@@ -270,30 +303,88 @@
+@@ -274,30 +307,88 @@
  		}
  	}
  
@@ -853,10 +886,10 @@
  	/**
  	 * Save a token this process already exchanged. The provider consumed the old
  	 * refresh token, so a busy store is retried (re-arming the lease each time:
-@@ -303,6 +394,10 @@
- 	 * holds the spent token: a peer that took over the lapsed lease hands it
- 	 * back once the provider rejects that token, but the next peer can hold it
- 	 * at the moment this save lands.
+@@ -309,6 +400,10 @@
+ 	 * token, but the next peer can hold it at the moment this save lands. A
+ 	 * refusal when no lease exists or when our own lease is still live right
+ 	 * now is terminal, since waiting on a peer lease cannot make it succeed.
 +	 *
 +	 * For a journal-protected exchange the commit replaces the compare-and-set:
 +	 * publishing the staged replacement and retiring its reservation is then one
@@ -864,7 +897,7 @@
  	 */
  	async #persistExchangedCredential(
  		provider: string,
-@@ -311,6 +406,7 @@
+@@ -317,6 +412,7 @@
  		credential: OAuthCredential,
  		lease: { store: CredentialRefreshLeaseStore; owner: string } | undefined,
  		fingerprints: Record<string, unknown>,
@@ -872,7 +905,7 @@
  	): Promise<boolean> {
  		const deadline = Date.now() + OAUTH_REFRESH_PERSIST_TIMEOUT_MS;
  		let refused = false;
-@@ -341,12 +437,17 @@
+@@ -347,12 +443,17 @@
  					}
  				}
  				const saved =
@@ -896,7 +929,7 @@
  				if (saved) return true;
  				// A peer that saved first changed the row; otherwise no peer can hold a
  				// usable successor of the spent token, so wait for the lease instead.
-@@ -382,7 +483,11 @@
+@@ -406,7 +507,11 @@
  		options: StoredOAuthRefreshOptions<T>,
  	): Promise<StoredOAuthRefreshResult<T>> {
  		if (this.#shuttingDown) return Promise.reject(new AIError.AbortError("OAuth refresh stopped during shutdown"));
@@ -909,11 +942,19 @@
  	}
  
  	/** Keeps shutdown waiting until `pending` settles, so rotated tokens are persisted before exit. */
-@@ -447,7 +552,139 @@
- 		});
+@@ -520,7 +625,7 @@
+ 		provider: string,
+ 		credentialId: number,
+ 		options: StoredOAuthRefreshOptions<T>,
+-	): Promise<LeasedExchangeOutcome<T>> {
++	): Promise<{ result: StoredOAuthRefreshResult<T> }> {
+ 		await this.#deps.pool.reload();
+ 		const latest = this.#deps.pool.entries(provider).find(entry => entry.id === credentialId)?.credential;
+ 		return {
+@@ -532,6 +637,138 @@
+ 		};
  	}
  
--	async #refreshStored<T extends OAuthCredential = OAuthCredential>(
 +
 +	/**
 +	 * Read-only, redacted view of one provider's unresolved refresh exchange.
@@ -1046,25 +1087,19 @@
 +		};
 +	}
 +
-+	async #refreshStored<T extends OAuthCredential>(
+ 	async #refreshStored<T extends OAuthCredential = OAuthCredential>(
  		provider: string,
  		options: StoredOAuthRefreshOptions<T>,
- 	): Promise<StoredOAuthRefreshResult<T>> {
-@@ -474,11 +711,11 @@
- 					(options.credentialId === undefined || entry.id === options.credentialId),
- 			);
- 			if (row?.credential.type !== "oauth") {
--				return { credential: undefined, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: undefined, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			const current = options.credentialFromRow(row.credential);
- 			if (!current) {
--				return { credential: undefined, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: undefined, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			const currentIsFresh = Date.now() + refreshSkewMs < current.expires;
- 			// A peer rotated the credential out from under the caller's observation.
-@@ -528,6 +765,17 @@
+@@ -549,7 +786,7 @@
+ 			if (this.#shuttingDown) throw new AIError.AbortError("OAuth refresh stopped during shutdown");
+ 			if (options.signal?.aborted) throw new AIError.AbortError("OAuth refresh ownership aborted by caller");
+ 			const target = this.#refreshTarget(provider, options, refreshSkewMs);
+-			if ("settled" in target) return target.settled;
++			if ("settled" in target) return this.#withUnlock(options, target.settled, "nothing-to-unlock");
+ 			const { row, current } = target;
+ 			// A caller whose budget ran out must not start an exchange it will not wait for.
+ 			if (Date.now() >= waitDeadline) return this.#budgetExceeded(provider, options, current);
+@@ -585,6 +822,17 @@
  				}
  				break;
  			}
@@ -1082,43 +1117,26 @@
  			const leaseExpiresAt = leaseStore.getCredentialRefreshLeaseExpiresAt(row.id);
  			const waitMs =
  				leaseExpiresAt === undefined
-@@ -557,23 +805,23 @@
- 					(options.credentialId === undefined || entry.id === options.credentialId),
- 			);
- 			if (row?.credential.type !== "oauth") {
--				return { credential: undefined, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: undefined, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			const current = options.credentialFromRow(row.credential);
- 			if (!current) {
--				return { credential: undefined, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: undefined, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			const currentIsFresh = Date.now() + refreshSkewMs < current.expires;
- 			// Re-check after acquiring the lease: a peer that held it may have just
- 			// rotated the row, mirroring the pre-lease guard.
- 			if (currentIsFresh && this.#storedIsNewer(current, options)) {
--				return { credential: current, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: current, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			if (!options.forceRefresh && currentIsFresh) {
--				return { credential: current, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: current, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
- 			if (options.canRefresh && !options.canRefresh(current)) {
--				return { credential: current, refreshed: false, removed: false };
-+				return this.#withUnlock(options, { credential: current, refreshed: false, removed: false }, "nothing-to-unlock");
- 			}
+@@ -605,7 +853,7 @@
+ 		try {
+ 			// Re-check after acquiring the lease: a peer that held it may have just rotated the row.
+ 			const target = this.#refreshTarget(provider, options, refreshSkewMs);
+-			if ("settled" in target) return target.settled;
++			if ("settled" in target) return this.#withUnlock(options, target.settled, "nothing-to-unlock");
+ 			const { row, current } = target;
  			// Arm the drain first: once exit has begun, arming it sets `#shuttingDown`, so a
  			// refresh that starts then stops here instead of spending a token nobody saves.
-@@ -582,7 +830,164 @@
+@@ -614,9 +862,166 @@
  				throw new AIError.AbortError("OAuth refresh stopped before token exchange");
  			}
- 			const serialized = serializeCredential(provider, current);
+ 			const serialized = serializeCredential(provider, row.credential);
 -			if (!serialized) return { credential: current, refreshed: false, removed: false };
+-			// Acquiring the lease can block on SQLite past the deadline; do not start an exchange nobody waits for.
 +			if (!serialized) {
 +				return this.#withUnlock(options, { credential: current, refreshed: false, removed: false }, "nothing-to-unlock");
 +			}
++			// Acquiring the lease can block on SQLite past the deadline. Do not reserve an exchange we cannot start.
+ 			if (Date.now() >= waitDeadline) return this.#budgetExceeded(provider, options, current);
 +			// Only a future admitted local exchange creates state. Ordinary reads,
 +			// fresh credentials and callers cancelled before ownership never do.
 +			if (options.signal?.aborted) throw new AIError.AbortError("OAuth refresh ownership aborted by caller");
@@ -1274,10 +1292,10 @@
 +					`Local OAuth refresh for provider ${provider} requires a fenced credential update`,
 +				);
 +			}
- 			// Acquiring the lease can block on SQLite past the deadline; do not start an exchange nobody waits for.
- 			if (Date.now() >= waitDeadline) return this.#budgetExceeded(provider, options, current);
  
-@@ -600,6 +1005,8 @@
+ 			// The budget only stops this caller waiting. The exchange keeps the lease
+ 			// and persists whatever the provider returns: a provider that rotates the
+@@ -632,6 +1037,8 @@
  					leasedCredentialId,
  					owner,
  					takenOverFrom,
@@ -1286,7 +1304,7 @@
  				),
  			);
  			// Lease release now belongs to the exchange.
-@@ -614,12 +1021,12 @@
+@@ -646,12 +1053,12 @@
  			}
  			if (outcome === "timeout") return this.#budgetExceeded(provider, options, current);
  			if ("result" in outcome) return outcome.result;
@@ -1301,7 +1319,7 @@
  			}
  		}
  	}
-@@ -634,10 +1041,11 @@
+@@ -666,10 +1073,11 @@
  			kind: "timeout",
  			provider,
  		});
@@ -1314,7 +1332,7 @@
  		options: StoredOAuthRefreshOptions<T>,
  		current: T,
  		error: unknown,
-@@ -648,14 +1056,27 @@
+@@ -680,14 +1088,27 @@
  				? options.keepCredentialOnRefreshFailure(error)
  				: options.keepCredentialOnRefreshFailure === true;
  		if (keepCredential) {
@@ -1344,7 +1362,7 @@
  	 * disable the login resolves as `failure` so the waiting caller applies its
  	 * failure policy.
  	 */
-@@ -669,9 +1090,12 @@
+@@ -701,9 +1122,12 @@
  		leasedCredentialId: number | undefined,
  		owner: string,
  		takenOverFrom: CredentialRefreshLeaseHolder | undefined,
@@ -1357,7 +1375,7 @@
  		try {
  			const leaseRenewalStop = new AbortController();
  			let leaseRenewalError: unknown;
-@@ -734,11 +1158,100 @@
+@@ -766,11 +1190,100 @@
  				OAUTH_REFRESH_EXCHANGE_BACKSTOP_MS,
  			);
  
@@ -1461,7 +1479,7 @@
  				if (takenOverFrom && leaseStore && leasedCredentialId !== undefined) {
  					// The owner whose lease lapsed may have spent this token and still be
  					// saving its successor. Give the lease back so it can, and fail this
-@@ -763,6 +1276,12 @@
+@@ -795,6 +1308,12 @@
  							return false;
  						},
  					);
@@ -1474,7 +1492,7 @@
  					logger.warn("OAuth refresh token rejected after taking over a stalled refresher; not disabling", {
  						provider,
  						credentialId: row.id,
-@@ -778,12 +1297,16 @@
+@@ -810,12 +1329,16 @@
  					};
  				}
  				const disabledCause = options.disabledCause?.(error) ?? `oauth refresh failed: ${String(error)}`;
@@ -1497,7 +1515,7 @@
  				if (disabled) {
  					// Re-read: siblings may have been removed while the exchange ran.
  					this.#deps.pool.replace(
-@@ -811,9 +1334,6 @@
+@@ -835,9 +1358,6 @@
  				await leaseRenewal;
  				clearTimeout(backstop);
  			}
@@ -1507,9 +1525,12 @@
  			const fingerprints = {
  				provider,
  				credentialId: row.id,
-@@ -829,7 +1349,18 @@
+@@ -851,9 +1371,20 @@
+ 				logger.warn("OAuth refresh lost its lease before saving the exchanged token", fingerprints);
+ 				// The provider already consumed the old refresh token. The fenced save
  				// below writes only once the lease is ours again and the row is unchanged.
- 				if (!this.#deps.store.tryUpdateAuthCredentialIfMatches) throw leaseRenewalError;
+-				if (!this.#deps.store.tryUpdateAuthCredentialIfMatches) throw leaseRenewalError;
++				if (!this.#deps.store.tryUpdateAuthCredentialIfMatches && !exchangeJournal) throw leaseRenewalError;
  			}
 -			if (this.#deps.store.tryUpdateAuthCredentialIfMatches) {
 +			// Ownership must still be ours when the token is saved. An expired lease no
@@ -1527,7 +1548,7 @@
  				if (
  					!(await this.#persistExchangedCredential(
  						provider,
-@@ -838,25 +1369,29 @@
+@@ -862,17 +1393,20 @@
  						merged,
  						leasedCredentialId !== undefined && leaseStore ? { store: leaseStore, owner } : undefined,
  						fingerprints,
@@ -1535,25 +1556,12 @@
  					))
  				) {
  					logger.warn("OAuth refresh lost its compare-and-set; exchanged token not saved", fingerprints);
- 					await this.#deps.pool.reload();
- 					const latest = this.#deps.pool.entries(provider).find(entry => entry.id === row.id)?.credential;
- 					return {
--						result: {
--							credential: latest?.type === "oauth" ? options.credentialFromRow(latest) : undefined,
--							refreshed: false,
--							removed: false,
--						},
-+						result: this.#withUnlock(
-+							options,
-+							{
-+								credential: latest?.type === "oauth" ? options.credentialFromRow(latest) : undefined,
-+								refreshed: false,
-+								removed: false,
-+							},
-+							options.unlock ? "failed" : "nothing-to-unlock",
-+							options.unlock ? "the minted result could not be published; the credential row changed" : undefined,
-+						),
- 					};
+-					return await this.#storedOutcome(provider, row.id, options);
++					const { result } = await this.#storedOutcome(provider, row.id, options);
++					return {
++						result: this.#withUnlock(options, result, options.unlock ? "failed" : "nothing-to-unlock",
++							options.unlock ? "the minted result could not be published; the credential row changed" : undefined),
++					};
  				}
 -			} else {
 -				this.#deps.store.updateAuthCredential(row.id, merged);
@@ -1565,7 +1573,7 @@
  				this.#rememberMint(provider, row.id, merged);
  			}
  			// Re-read rather than reuse `rows`: siblings may have been removed while the exchange ran.
-@@ -866,11 +1401,25 @@
+@@ -882,11 +1416,25 @@
  					.listAuthCredentials(provider)
  					.map(entry => ({ id: entry.id, credential: entry.credential })),
  			);
@@ -1593,7 +1601,7 @@
  			}
  		}
  	}
-@@ -974,8 +1523,10 @@
+@@ -990,8 +1538,10 @@
  		if (held?.access === current.access && Date.now() < Math.min(held.retryAt, current.expires)) {
  			return Promise.resolve(current);
  		}
@@ -1606,7 +1614,7 @@
  		);
  		if (reason !== undefined || credentialId === undefined) return refreshed;
  		return refreshed.catch(error => {
-@@ -1027,7 +1578,7 @@
+@@ -1043,7 +1593,7 @@
  		if (credentialId !== undefined) {
  			const existing = this.#oauthCredentialRefreshInFlight.get(credentialId);
  			if (existing) {
@@ -1615,7 +1623,7 @@
  				// A refresh started for another request may adopt the very token this
  				// request was refused with; refresh again instead of returning it.
  				if (rejectedAccess === undefined || joined.access !== rejectedAccess) return joined;
-@@ -1039,7 +1590,7 @@
+@@ -1055,7 +1605,7 @@
  		// they would inherit its cancellation instead of a credential.
  		if (signal?.aborted) throw new AIError.AbortError("credential refresh aborted");
  		if (credentialId === undefined) {
@@ -1624,7 +1632,7 @@
  		}
  		const promise = this.#refreshOAuthCredentialUnshared(
  			provider,
-@@ -1062,20 +1613,20 @@
+@@ -1078,20 +1628,20 @@
  			});
  		// Tracked apart from the caller: a refresh its caller abandoned still has to finish before the store closes.
  		this.#oauthCredentialRefreshInFlight.set(credentialId, this.#track(promise));
@@ -1648,7 +1656,7 @@
  				credentialId,
  				// A forced refresh still names the tokens it wants replaced: when the
  				// row already holds newer ones, another process refreshed first.
-@@ -1086,10 +1637,12 @@
+@@ -1102,10 +1652,12 @@
  				signal,
  				// `refreshStored` owns the caller budget and the exchange backstop.
  				refresh: (current, refreshSignal) =>
@@ -1662,7 +1670,7 @@
  				disabledCause: error => `oauth refresh failed: ${String(error)}`,
  			});
  			if (result.credential) {
-@@ -1119,16 +1672,87 @@
+@@ -1135,16 +1687,87 @@
  				provider,
  			});
  		}
@@ -1758,7 +1766,7 @@
  	}
  
  	async #requestOAuthCredentialRefresh(
-@@ -1137,8 +1761,8 @@
+@@ -1153,8 +1776,8 @@
  		credentialId: number | undefined,
  		signal: AbortSignal | undefined,
  		reason: OAuthRefreshReason | undefined,
@@ -1768,7 +1776,7 @@
  		let refreshPromise: Promise<OAuthCredentials>;
  		// Caller override > store-level hook > local per-provider refresh.
  		// `RemoteAuthCredentialStore` exposes the hook so a broker-backed gateway
-@@ -1150,38 +1774,10 @@
+@@ -1166,38 +1789,10 @@
  		} else {
  			refreshPromise = refreshProviderOAuthToken(provider, credential, signal, reason);
  		}
@@ -1811,7 +1819,7 @@
  	}
  
  	/**
-@@ -1259,9 +1855,10 @@
+@@ -1275,9 +1870,10 @@
  			// refreshes and direct force-refresh callers mint, unless the stored row
  			// already holds a token the provider has not rejected.
  			const stale: OAuthCredential = { ...attempted, expires: 0 };
@@ -1824,7 +1832,7 @@
  					provider as Provider,
  					stale,
  					id,
-@@ -1286,17 +1883,13 @@
+@@ -1302,17 +1898,13 @@
  				}
  				throw error;
  			}
@@ -1849,7 +1857,7 @@
  	}
 --- a/pi-ai/src/auth/select.ts
 +++ b/pi-ai/src/auth/select.ts
-@@ -976,7 +976,7 @@
+@@ -1017,7 +1017,7 @@
  					const refreshTarget = force
  						? { ...candidate.selection.credential, expires: 0 }
  						: candidate.selection.credential;
@@ -1858,7 +1866,7 @@
  						provider,
  						refreshTarget,
  						credentialId,
-@@ -984,23 +984,12 @@
+@@ -1025,23 +1025,12 @@
  						force ? options?.refreshReason : undefined,
  						rejectedAccess,
  					);
@@ -1888,7 +1896,7 @@
  					}
  				} catch (error) {
  					// A failed preflight already exercised the provider refresh path.
-@@ -1297,6 +1286,7 @@
+@@ -1338,6 +1327,7 @@
  		}
  
  		try {
@@ -1896,7 +1904,7 @@
  			// Refresh first through the broker-aware single-flighted machinery
  			// so transient failures surface as network errors (5-min temp block)
  			// instead of `getOAuthApiKey`'s "expired" precondition error, which
-@@ -1316,16 +1306,13 @@
+@@ -1357,16 +1347,13 @@
  					}
  				: await getOAuthApiKey(provider, { [provider]: refreshed });
  			if (!result) return undefined;
@@ -1928,7 +1936,7 @@
  import * as fs from "node:fs/promises";
  import * as path from "node:path";
  import { authPolicyFor } from "@oh-my-pi/pi-catalog/compat/auth";
-@@ -27,7 +28,14 @@
+@@ -28,7 +29,14 @@
  	loadCredentialCipher,
  	storeCredentialMasterKey,
  } from "./credential-cipher";
@@ -1944,7 +1952,7 @@
  import type {
  	AuthCredential,
  	DisabledCredentialSummary,
-@@ -112,6 +120,55 @@
+@@ -113,6 +121,55 @@
  	disabled_cause: string | null;
  };
  
@@ -2000,7 +2008,7 @@
  function storesSerializedCredential(row: CredentialStateRow, serialized: SerializedCredentialRecord): boolean {
  	return (
  		row.data === serialized.data &&
-@@ -501,6 +558,11 @@
+@@ -519,6 +576,11 @@
  	#releaseCredentialRefreshLeaseStmt: Statement;
  	#getCredentialStateStmt: Statement;
  	#holdsCredentialRefreshLeaseStmt: Statement;
@@ -2012,7 +2020,7 @@
  	#credentialBlockReconcileAfter: Map<string, number> = new Map();
  	#insertUsageHistoryStmt: Statement;
  	#lastUsageHistoryStmt: Statement;
-@@ -619,6 +681,32 @@
+@@ -637,6 +699,32 @@
  			this.#holdsCredentialRefreshLeaseStmt = prepare(
  				"SELECT 1 FROM auth_credential_refresh_leases WHERE credential_id = ? AND owner = ? AND expires_at_ms > ?",
  			);
@@ -2045,7 +2053,7 @@
  			this.#insertUsageHistoryStmt = prepare(
  				"INSERT INTO usage_history (recorded_at, provider, account_key, email, account_id, limit_id, label, window_label, used_fraction, status, resets_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
  			);
-@@ -689,7 +777,10 @@
+@@ -707,7 +795,10 @@
  	 * A host without a vault keeps writing plaintext.
  	 */
  	async unlock(options: { encrypt?: CredentialEncryption } = {}): Promise<void> {
@@ -2057,7 +2065,7 @@
  		let encrypt = options.encrypt === true;
  		if (options.encrypt === "auto") {
  			encrypt =
-@@ -714,21 +805,36 @@
+@@ -732,21 +823,36 @@
  		if (options.encrypt === false && sealedRows && this.#cipher) this.#unseal(this.#cipher);
  	}
  
@@ -2097,9 +2105,9 @@
 -					this.#db.run("UPDATE auth_credentials SET data = ?, salt = NULL WHERE id = ?", [data, row.id]);
 +					this.#rewriteSecret(row, data, null);
  				}
- 			})
- 			.immediate();
-@@ -748,10 +854,7 @@
+ 				if (this.#hasUserSecretsTable()) {
+ 					const secretRows = this.#db
+@@ -789,10 +895,7 @@
  		let resealed = 0;
  		this.#db.run("BEGIN IMMEDIATE");
  		try {
@@ -2111,7 +2119,7 @@
  				let plaintext: string | undefined;
  				for (const cipher of [this.#cipher, next]) {
  					if (!cipher || plaintext !== undefined) continue;
-@@ -765,12 +868,8 @@
+@@ -806,12 +909,8 @@
  					);
  				}
  				const sealed = next.seal(plaintext);
@@ -2124,9 +2132,9 @@
 +				this.#rewriteSecret(row, sealed.data, sealed.salt);
 +				if (!row.staged) resealed++;
  			}
- 			this.#cipher = await storeCredentialMasterKey(masterKey);
- 			this.#db.run("COMMIT");
-@@ -1034,6 +1133,23 @@
+ 			if (this.#hasUserSecretsTable()) {
+ 				const secretRows = this.#db
+@@ -1108,6 +1207,23 @@
  			CREATE INDEX IF NOT EXISTS idx_client_usage_series ON client_usage(install_id, provider, model, recorded_at);
  			CREATE INDEX IF NOT EXISTS idx_client_usage_recorded ON client_usage(recorded_at);
  		`);
@@ -2150,7 +2158,7 @@
  		this.#ensureClientUsageAppColumn();
  
  		if (!this.#authCredentialsTableExists()) {
-@@ -1065,7 +1181,6 @@
+@@ -1139,7 +1255,6 @@
  			this.#createAuthCredentialBlockCompatibilityObjects();
  		}
  		this.#createAuthChangeTrackingObjects();
@@ -2158,7 +2166,7 @@
  		// Rewriting an already-current version row is a no-op write transaction
  		// on every boot; only persist when the recorded version actually changes.
  		if (recordedVersion !== AUTH_SCHEMA_VERSION && schemaVersion <= AUTH_SCHEMA_VERSION) {
-@@ -1617,33 +1732,6 @@
+@@ -1704,33 +1819,6 @@
  		}
  	}
  
@@ -2192,7 +2200,7 @@
  	// ─── AuthCredentialStore interface ──────────────────────────────────────
  
  	listAuthCredentials(provider?: string): StoredAuthCredential[] {
-@@ -2159,6 +2247,165 @@
+@@ -2257,6 +2345,165 @@
  		}
  	}
  
@@ -2221,7 +2229,7 @@
 +		return this.#withFullSync(() => this.#db.transaction((): CredentialRefreshExchange | undefined => {
 +			const row = this.#credentialState(id);
 +			if (
-+				!row || row.credential_type !== "oauth" || row.disabled_cause !== null || row.data !== expectedData ||
++				!row || row.credential_type !== "oauth" || row.disabled_cause !== null || !this.#rowDataMatches(id, row, expectedData) ||
 +				!this.#holdsCredentialRefreshLeaseStmt.get(id, lease.owner, lease.nowMs)
 +			) return undefined;
 +			const prior = this.#getRefreshExchangeStmt.get(id) as RefreshExchangeRow | null;
@@ -2244,7 +2252,7 @@
 +		const { generation, expectedHash } = refreshExchangeFingerprint(expectedData);
 +		return this.#withFullSync(() => this.#db.transaction(() => {
 +			const row = this.#credentialState(id);
-+			if (!row || row.disabled_cause !== null || row.credential_type !== "oauth" || row.data !== expectedData) return false;
++			if (!row || row.disabled_cause !== null || row.credential_type !== "oauth" || !this.#rowDataMatches(id, row, expectedData)) return false;
 +			const prior = this.#getRefreshExchangeStmt.get(id) as RefreshExchangeRow | null;
 +			if (prior?.generation !== generation || prior.owner !== owner || prior.expected_hash !== expectedHash) return false;
 +			const replacement = serializeRefreshReplacement(expectedData, credential);
@@ -2267,7 +2275,7 @@
 +			const prior = this.#getRefreshExchangeStmt.get(id) as RefreshExchangeRow | null;
 +			if (prior?.generation !== generation || prior.expected_hash !== expectedHash || prior.replacement_data === null) return false;
 +			const row = this.#credentialState(id);
-+			if (!row || row.disabled_cause !== null || row.credential_type !== "oauth" || row.data !== expectedData) return false;
++			if (!row || row.disabled_cause !== null || row.credential_type !== "oauth" || !this.#rowDataMatches(id, row, expectedData)) return false;
 +			const staged = this.#reveal({ data: prior.replacement_data, salt: prior.replacement_salt }).data;
 +			if (serializeRefreshReplacement(expectedData, credential) !== staged) return false;
 +			if (!this.tryUpdateAuthCredentialIfMatches(id, expectedData, credential, lease)) return false;
@@ -2304,7 +2312,7 @@
 +	readStagedCredentialRefreshResult(id: number, expectedData: string): OAuthCredential | undefined {
 +		const { generation, expectedHash } = refreshExchangeFingerprint(expectedData);
 +		const row = this.#credentialState(id);
-+		if (!row || row.credential_type !== "oauth" || row.disabled_cause !== null || row.data !== expectedData) {
++		if (!row || row.credential_type !== "oauth" || row.disabled_cause !== null || !this.#rowDataMatches(id, row, expectedData)) {
 +			return undefined;
 +		}
 +		const exchange = this.#getRefreshExchangeStmt.get(id) as RefreshExchangeRow | null;
@@ -2325,7 +2333,7 @@
 +		const { generation, expectedHash } = refreshExchangeFingerprint(expectedData);
 +		return this.#withFullSync(() => this.#db.transaction((): CredentialRefreshReleaseOutcome => {
 +			const row = this.#credentialState(id);
-+			if (!row || row.credential_type !== "oauth" || row.disabled_cause !== null || row.data !== expectedData) {
++			if (!row || row.credential_type !== "oauth" || row.disabled_cause !== null || !this.#rowDataMatches(id, row, expectedData)) {
 +				return "row-changed";
 +			}
 +			if (!this.#holdsCredentialRefreshLeaseStmt.get(id, lease.owner, lease.nowMs)) return "lease-not-held";
@@ -2606,7 +2614,7 @@
  }
  
  /** A saved-reset option bound to one provider and durable stored credential. */
-@@ -1165,6 +1201,62 @@
+@@ -1183,6 +1219,62 @@
  	signOutError?: string;
  }
  
@@ -2669,7 +2677,7 @@
  /** OAuth login, access, account identity, and refresh operations. */
  export interface OAuthApi {
  	/**
-@@ -1259,11 +1351,33 @@
+@@ -1277,11 +1369,33 @@
  	refresh(id: number, signal?: AbortSignal, options?: OAuthRefreshByIdOptions): Promise<AuthCredentialSnapshotEntry>;
  	/**
  	 * Refresh one stored OAuth credential under durable row ownership.
@@ -2722,7 +2730,7 @@
  import type { OAuthRefresher } from "./refresh";
  import { USAGE_REPORT_TTL_MS } from "./sqlite-credential-store";
  import type { AuthCredentialStore } from "./store";
-@@ -80,26 +79,6 @@
+@@ -81,26 +80,6 @@
  	};
  }
  
@@ -2749,7 +2757,7 @@
  /** Dependencies for usage fetching and cache coordination; supplied by AuthStorage. */
  export interface UsageServiceDeps {
  	store: AuthCredentialStore;
-@@ -259,33 +238,9 @@
+@@ -260,33 +239,9 @@
  		this.#runtimeUsageProviderOverrides.delete(provider);
  	}
  
@@ -2786,7 +2794,7 @@
  	}
  
  	/**
-@@ -377,51 +332,54 @@
+@@ -378,51 +333,54 @@
  		) {
  			const refreshableCredential = buildRefreshableOauthCredential(request.credential);
  			if (refreshableCredential) {
@@ -3050,12 +3058,12 @@
  		typeof body.access_token !== "string" ||
 --- a/pi-catalog/dist/types/model-manager.d.ts
 +++ b/pi-catalog/dist/types/model-manager.d.ts
-@@ -85,8 +85,17 @@
+@@ -87,8 +87,17 @@
       * command-backed credentials that must wait until an actual request.
       */
      restoreCachedHeaders?: (model: Readonly<Model>) => Pick<Model, "headers" | "resolveHeaders"> | undefined;
 -    /** Optional dynamic endpoint fetcher. */
--    fetchDynamicModels?: () => Promise<readonly ModelSpec<TApi>[] | null>;
+-    fetchDynamicModels?: (signal?: AbortSignal) => Promise<readonly ModelSpec<TApi>[] | null>;
 +    /**
 +     * Optional dynamic endpoint fetcher. Receives the previous resolved catalog
 +     * (restored cache rows, `staticModels` excluded) so account-scoped discovery
@@ -3066,18 +3074,18 @@
 +     * parameter is contravariant, which demands `Model<Api>` be assignable to
 +     * every narrower `Model<TApi>` and breaks those factories.
 +     */
-+    fetchDynamicModels?(previous?: readonly Model<TApi>[]): Promise<readonly ModelSpec<TApi>[] | null>;
++    fetchDynamicModels?(signal?: AbortSignal, previous?: readonly Model<TApi>[]): Promise<readonly ModelSpec<TApi>[] | null>;
      /** Optional stencil.so fallback hook. */
      modelsDev?: ModelsDevFallback<TApi, TModelsDevPayload>;
      /** Clock override for deterministic tests. */
 --- a/pi-catalog/src/model-manager.ts
 +++ b/pi-catalog/src/model-manager.ts
-@@ -104,8 +104,17 @@
+@@ -105,8 +105,17 @@
  	 * command-backed credentials that must wait until an actual request.
  	 */
  	restoreCachedHeaders?: (model: Readonly<Model>) => Pick<Model, "headers" | "resolveHeaders"> | undefined;
 -	/** Optional dynamic endpoint fetcher. */
--	fetchDynamicModels?: () => Promise<readonly ModelSpec<TApi>[] | null>;
+-	fetchDynamicModels?: (signal?: AbortSignal) => Promise<readonly ModelSpec<TApi>[] | null>;
 +	/**
 +	 * Optional dynamic endpoint fetcher. Receives the previous resolved catalog
 +	 * (restored cache rows, `staticModels` excluded) so account-scoped discovery
@@ -3088,30 +3096,31 @@
 +	 * parameter is contravariant, which demands `Model<Api>` be assignable to
 +	 * every narrower `Model<TApi>` and breaks those factories.
 +	 */
-+	fetchDynamicModels?(previous?: readonly Model<TApi>[]): Promise<readonly ModelSpec<TApi>[] | null>;
++	fetchDynamicModels?(signal?: AbortSignal, previous?: readonly Model<TApi>[]): Promise<readonly ModelSpec<TApi>[] | null>;
  	/** Optional stencil.so fallback hook. */
  	modelsDev?: ModelsDevFallback<TApi, TModelsDevPayload>;
  	/** Clock override for deterministic tests. */
-@@ -376,7 +385,7 @@
- 		staticNames: options.keepStaticNames ? new Map(staticModels.map(model => [model.id, model.name])) : undefined,
- 	};
+@@ -388,7 +397,7 @@
  	const [fetchedModelsDevModels, dynamicFetch] = shouldFetchFromNetwork
--		? await Promise.all([fetchModelsDev(options), dynamicFetcher ? fetchDynamicModels(dynamicFetcher) : undefined])
-+		? await Promise.all([fetchModelsDev(options), dynamicFetcher ? fetchDynamicModels(dynamicFetcher, usableCachedModels) : undefined])
+ 		? await Promise.all([
+ 				fetchModelsDev(options, signal),
+-				dynamicFetcher ? fetchDynamicModels(dynamicFetcher, signal) : undefined,
++				dynamicFetcher ? fetchDynamicModels(dynamicFetcher, usableCachedModels, signal) : undefined,
+ 			])
  		: [null, undefined];
- 	const fetchedDynamicModels = dynamicFetch?.models ?? null;
- 	const modelsDevFetchSucceeded = fetchedModelsDevModels !== null;
-@@ -570,10 +579,11 @@
+ 	throwIfAborted(signal);
+@@ -590,11 +599,12 @@
  
  /** The endpoint's catalog (`models: null` when it answered none), and why it threw, if it did. */
  async function fetchDynamicModels<TApi extends Api>(
--	fetcher: () => Promise<readonly ModelSpec<TApi>[] | null>,
-+	fetcher: (previous?: readonly Model<TApi>[]) => Promise<readonly ModelSpec<TApi>[] | null>,
+-	fetcher: (signal?: AbortSignal) => Promise<readonly ModelSpec<TApi>[] | null>,
++	fetcher: (signal?: AbortSignal, previous?: readonly Model<TApi>[]) => Promise<readonly ModelSpec<TApi>[] | null>,
 +	previous: readonly Model<TApi>[],
+ 	signal?: AbortSignal,
  ): Promise<{ models: DiscoveredModelSet<TApi> | null; error?: string }> {
  	try {
--		const models = await fetcher();
-+		const models = await fetcher(previous);
+-		const models = await fetcher(signal);
++		const models = await fetcher(signal, previous);
  		return { models: models === null ? null : await buildDiscoveredModelSpecs<TApi>(models) };
  	} catch (error) {
  		return { models: null, error: error instanceof Error ? error.message : String(error) };
@@ -3121,12 +3130,12 @@
  		keepStaticNames: providerEntry("openai-codex")?.keepBundledNames === true,
  		...(resolveAccounts
  			? {
--					fetchDynamicModels: async () => {
-+					fetchDynamicModels: async previous => {
+-					fetchDynamicModels: async signal => {
++					fetchDynamicModels: async (signal, previous) => {
+ 						if (signal?.aborted) return null;
  						const accounts = await resolveAccounts();
- 						if (!accounts || accounts.length === 0) return null;
- 						const results = await Promise.all(
-@@ -86,7 +86,7 @@
+ 						if (!accounts || accounts.length === 0 || signal?.aborted) return null;
+@@ -88,7 +88,7 @@
  								}),
  							})),
  						);
@@ -3135,7 +3144,7 @@
  					},
  				}
  			: undefined),
-@@ -95,25 +95,42 @@
+@@ -97,25 +97,42 @@
  
  /**
   * Merge complete per-account Codex catalogs into one authoritative list via
@@ -3181,7 +3190,7 @@
  			continue;
  		}
  		catalogs.push(result.models);
-@@ -147,6 +164,22 @@
+@@ -149,6 +166,22 @@
  	};
  }
  
@@ -3209,12 +3218,12 @@
 @@ -12,6 +12,7 @@
   * numeric ids held in a main-side table.
   */
- import type { AnthropicSlowModeFailure, AnthropicSlowModeRetry, AnthropicSlowModeSignal, Api, ApiKeyResolver, AssistantMessage, AssistantMessageEvent, AuthAccountPolicy, AuthAccountPolicyConfig, AuthApiKeyOptions, AuthCredential, AuthCredentialEntry, AuthCredentialSnapshot, AuthCredentialSnapshotEntry, AuthPeekOptions, AuthSource, AuthSourceOptions, AuthStorage, AuthStorageData, CheckCredentialsOptions, Context, ClientUsageReport, ClientUsageSummary, CredentialDisabledEvent, CredentialHealthResult, CredentialRotation, DisabledCredentialSummary, InvalidateCredentialMatchingOptions, ListResetCreditsOptions, MarkServiceTierUnavailableOptions, MarkUsageLimitOptions, Model, ModelUsageHealth, ModelUsageHealthOptions, OAuthAccess, OAuthAccessResolution, OAuthAccountIdentity, OAuthAccountSummary, OAuthCredential, OAuthLoginController, OAuthLoginIdentity, OAuthProviderId, OAuthRefreshByIdOptions, OAuthSignOutOptions, OAuthSignOutResult, ObservedUsageInput, Provider, RedeemResetCreditOptions, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResolvedApiKey, RotateCredentialOptions, ServiceTier, StoredAuthCredential, StoredCredentialBlock, UsageHistoryEntry, UsageHistoryQuery, UsageLimitMarkResult, UsageProvider, UsageReport, SimpleStreamOptions } from "@oh-my-pi/pi-ai";
+ import type { AnthropicSlowModeFailure, AnthropicSlowModeRetry, AnthropicSlowModeSignal, Api, ApiKeyResolver, AssistantMessage, AssistantMessageEvent, AuthAccountPolicy, AuthAccountPolicyConfig, AuthApiKeyOptions, AuthCredential, AuthCredentialEntry, AuthCredentialSnapshot, AuthCredentialSnapshotEntry, AuthPeekOptions, AuthSource, AuthSourceOptions, AuthStorage, AuthStorageData, CheckCredentialsOptions, Context, ClientUsageReport, ClientUsageSummary, CredentialBlockStatus, CredentialDisabledEvent, CredentialHealthResult, CredentialRotation, DisabledCredentialSummary, InvalidateCredentialMatchingOptions, ListResetCreditsOptions, MarkServiceTierUnavailableOptions, MarkUsageLimitOptions, Model, ModelUsageHealth, ModelUsageHealthOptions, OAuthAccess, OAuthAccessResolution, OAuthAccountIdentity, OAuthAccountSummary, OAuthCredential, OAuthLoginController, OAuthLoginIdentity, OAuthProviderId, OAuthRefreshByIdOptions, OAuthSignOutOptions, OAuthSignOutResult, ObservedUsageInput, Provider, RedeemResetCreditOptions, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResolvedApiKey, RotateCredentialOptions, ServiceTier, StoredAuthCredential, StoredCredentialBlock, UsageHistoryEntry, UsageHistoryQuery, UsageLimitMarkResult, UsageProvider, UsageReport, SimpleStreamOptions } from "@oh-my-pi/pi-ai";
 +import type { OAuthRefreshUnlockInspection, OAuthRefreshUnlockOptions, OAuthRefreshUnlockResult } from "@oh-my-pi/pi-ai";
  import type { ImageGenerationOptions, ImageGenerationRequest, ImageGenerationResult } from "@oh-my-pi/pi-ai/images/types";
  import type { ModelRefreshStrategy } from "@oh-my-pi/pi-catalog/model-manager";
  import type { ModelRegistryMirrorBatch, ModelRegistryMirrorChange, ModelRegistryMirrorInputs, ModelRegistryRefreshOptions, ProviderConfigInput } from "../../config/model-registry.js";
-@@ -144,6 +145,8 @@
+@@ -149,6 +150,8 @@
          signal?: AbortSignal,
          options?: OAuthRefreshByIdOptions
      ], AuthCredentialSnapshotEntry>;
@@ -3225,7 +3234,7 @@
          credentialId: number,
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -10377,12 +10377,36 @@
+@@ -10998,12 +10998,36 @@
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
  			const apiKey = await logger.time("prompt:apiKey", () => this.#modelRegistry.getApiKey(model, this.sessionId));
@@ -3270,7 +3279,7 @@
  			// Recover a previously failed/incomplete assistant turn before sending.
 --- a/pi-coding-agent/src/thread/services/auth-protocol.ts
 +++ b/pi-coding-agent/src/thread/services/auth-protocol.ts
-@@ -54,6 +54,9 @@
+@@ -55,6 +55,9 @@
  	OAuthLoginController,
  	OAuthLoginIdentity,
  	OAuthProviderId,
@@ -3280,7 +3289,7 @@
  	OAuthRefreshByIdOptions,
  	OAuthSignOutOptions,
  	OAuthSignOutResult,
-@@ -206,6 +209,11 @@
+@@ -211,6 +214,11 @@
  		[provider: string, options?: { sessionId?: string; baseUrl?: string; modelId?: string }],
  		ApiKeyResolver
  	>;
@@ -3294,35 +3303,18 @@
  	"oauth.access": RpcMethod<
 --- a/pi-coding-agent/src/thread/services/auth-remote.ts
 +++ b/pi-coding-agent/src/thread/services/auth-remote.ts
-@@ -54,6 +54,9 @@
- 	OAuthLoginController,
- 	OAuthLoginIdentity,
- 	OAuthProviderId,
-+	OAuthRefreshUnlockInspection,
-+	OAuthRefreshUnlockOptions,
-+	OAuthRefreshUnlockResult,
- 	OAuthRefreshByIdOptions,
- 	OAuthSignOutOptions,
- 	OAuthSignOutResult,
-@@ -402,6 +405,15 @@
- 	signOut(provider: string, credentialId: number, options?: OAuthSignOutOptions): Promise<OAuthSignOutResult> {
- 		return this.#remote.call("oauth.signOut", provider, credentialId, options);
- 	}
-+	inspectUnresolvedRefresh(provider: string): Promise<OAuthRefreshUnlockInspection> {
-+		return this.#remote.call("oauth.inspectUnresolvedRefresh", provider);
-+	}
-+	unlockAndRefreshStored(
-+		provider: string,
-+		options: OAuthRefreshUnlockOptions,
-+	): Promise<OAuthRefreshUnlockResult> {
-+		return this.#remote.call("oauth.unlockAndRefreshStored", provider, options);
-+	}
- 	/**
- 	 * Refused: the refresher calls `credentialFromRow`, `canRefresh`, and the other
- 	 * hooks synchronously on the thread that owns the store, and a worker's
+@@ -295,6 +295,8 @@
+ 			policy: "callSync",
+ 			refresh: "call",
+ 			signOut: "call",
++			inspectUnresolvedRefresh: "call",
++			unlockAndRefreshStored: "call",
+ 		},
+ 		"oauth.",
+ 	)
 --- a/pi-coding-agent/src/thread/services/auth.ts
 +++ b/pi-coding-agent/src/thread/services/auth.ts
-@@ -242,6 +242,8 @@
+@@ -245,6 +245,8 @@
  		"oauth.identity": (storage, provider, sessionId) => storage.oauth.identity(provider, sessionId),
  		"oauth.policy": (storage, provider, identity) => storage.oauth.policy(provider, identity),
  		"oauth.refresh": (storage, id, signal, options) => storage.oauth.refresh(id, signal, options),
@@ -3344,7 +3336,7 @@
  	#oauthAbort: AbortController | null = null;
  	readonly #clock: MCPAddWizardClock;
  	#rev = 0;
-@@ -642,6 +643,7 @@
+@@ -637,6 +638,7 @@
  
  	/** A key; false when it belongs to the input step's field. */
  	key(id: string): boolean {
@@ -3352,7 +3344,7 @@
  		const handled = this.#key(id);
  		this.touch();
  		return handled;
-@@ -654,7 +656,7 @@
+@@ -649,7 +651,7 @@
  			return true;
  		}
  		if (id === "ctrl+c") {
@@ -3361,7 +3353,7 @@
  			return true;
  		}
  		if (this.view.kind === "input") {
-@@ -666,7 +668,7 @@
+@@ -661,7 +663,7 @@
  		const nav = listKeyId(id);
  		if (this.view.kind === "async" && nav !== "escape") return true;
  		if (nav === "escape") {
@@ -3370,7 +3362,7 @@
  			else this.#goBack();
  		} else if (nav === "enter") this.#choose();
  		else if (nav === "up") this.#moveSelection(-1);
-@@ -676,6 +678,7 @@
+@@ -671,6 +673,7 @@
  
  	/** An edit of the input step's field. */
  	editField(edit: TextEdit): void {
@@ -3378,7 +3370,7 @@
  		if (this.view.kind !== "input") return;
  		const secret = this.view.secret;
  		const chars = secret ? Array.from(this.field.text) : null;
-@@ -708,15 +711,15 @@
+@@ -703,15 +706,15 @@
  
  	/** A footer button: Cancel, Back or Next. */
  	action(act: string): void {
@@ -3397,7 +3389,7 @@
  				else this.#goBack();
  				break;
  			case "next":
-@@ -731,6 +734,7 @@
+@@ -726,6 +729,7 @@
  
  	/** A click on a choice: Enter on it. */
  	pick(list: string, item: string): void {
@@ -3405,7 +3397,7 @@
  		if (list !== `choices-${this.step}`) return;
  		if (this.view.kind === "input" || this.view.kind === "async" || this.#oauthAbort) return;
  		const index = Number(item);
-@@ -740,8 +744,16 @@
+@@ -735,8 +739,16 @@
  		this.touch();
  	}
  
@@ -3423,7 +3415,7 @@
  		else this.#goBack();
  	}
  
-@@ -862,7 +874,7 @@
+@@ -857,7 +869,7 @@
  				this.selected = 0;
  				break;
  			case "confirm":
@@ -3432,7 +3424,7 @@
  				return;
  		}
  		this.#show();
-@@ -958,6 +970,7 @@
+@@ -953,6 +965,7 @@
  
  	/** Connect once (no credentials) to learn whether the server needs any. */
  	async #testConnection(): Promise<void> {
@@ -3440,7 +3432,7 @@
  		const test = this.callbacks.onTestConnection;
  		const config = this.#config(false, true);
  		if (!test) {
-@@ -1028,6 +1041,7 @@
+@@ -1023,6 +1036,7 @@
  					// Discovery failed: fall back to an API key.
  				}
  			}
@@ -3448,7 +3440,7 @@
  			if (oauth && !oauth.scopes && detected.resourceMetadataUrl) {
  				const scopes = await this.deps.fetchResourceMetadataScopes(detected.resourceMetadataUrl);
  				if (scopes) oauth = { ...oauth, scopes };
-@@ -1053,6 +1067,7 @@
+@@ -1048,6 +1062,7 @@
  
  	/** The browser sign-in, then a health check with the new credentials. */
  	async #signIn(): Promise<void> {
@@ -3456,7 +3448,7 @@
  		const signIn = this.callbacks.onOAuth;
  		const s = this.state;
  		if (!signIn) {
-@@ -1122,12 +1137,14 @@
+@@ -1117,12 +1132,14 @@
  				},
  			);
  			this.#oauthAbort = null;
@@ -3471,7 +3463,7 @@
  			const cancelled = error instanceof Error && error.name === "MCPOAuthCancelledError";
  			const display = displayText(error instanceof Error ? error.message : String(error));
  			let tip: string | undefined;
-@@ -1183,6 +1200,7 @@
+@@ -1178,6 +1195,7 @@
  			}
  		}
  		stop();
@@ -3479,7 +3471,7 @@
  		this.#async(
  			failed
  				? {
-@@ -1212,7 +1230,7 @@
+@@ -1207,7 +1225,7 @@
  					},
  		);
  		await this.#clock.delay(failed ? 2000 : 1000);

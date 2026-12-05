@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -1073,6 +1073,24 @@
+@@ -1105,6 +1105,24 @@
      reason?: string;
      [key: string]: unknown;
  }
@@ -25,7 +25,7 @@
  export interface UserMessage {
      role: "user";
      content: string | (TextContent | ImageContent)[];
-@@ -1234,6 +1252,12 @@
+@@ -1274,6 +1292,12 @@
      disabledFeatures?: string[];
      /** Provider-reported input rewrites such as dropped bound-thinking blocks. */
      inputTransformations?: ProviderInputTransformation[];
@@ -48,23 +48,36 @@
  	ProviderInputTransformation,
  	ProviderPayload,
  	ProviderSessionState,
-@@ -384,11 +385,7 @@
- 	 * Cleared on session close.
- 	 */
- 	cacheControlOptionsUnsupported: boolean;
--	/**
--	 * Thinking blocks the client strips after a 400 rejected their replay: a
--	 * prefix-binding 400 that forced a retry without `drop_block`, or a latest
--	 * assistant turn whose reasoning the API refused as modified.
--	 */
+@@ -335,7 +336,7 @@
+ type AnthropicProviderSessionState = ProviderSessionState & { [K in (typeof LEARNED_FLAGS)[number]]: boolean } & {
+ 	/** Anchor re-arm generation this opaque-client state last observed (a mismatch is an unswept re-arm). */
+ 	fastModeRearmGeneration: number;
+-	/** Thinking blocks stripped after a 400 rejected their replay. */
 +	/** Committed legacy omissions and explicit client repairs after a replay rejection. */
  	prefixDroppedThinkingBlocks: Set<string>;
- 	/**
- 	 * Server-reported `prefix_binding_mismatch` drops already warned about. A
-@@ -536,6 +533,52 @@
- 	return state;
+ 	/** Server-reported `prefix_binding_mismatch` drops already warned about. */
+ 	reportedPrefixDroppedThinking: Set<string>;
+@@ -666,6 +667,10 @@
+ 	/** The request advertises the cache-keepalive beta (OAuth profile). */
+ 	cacheKeepalive?: boolean;
+ 	fetch?: FetchImpl;
++	/** Wraps the request fetch above compression and below the cch rewriter (request diagnostics: the logical body). */
++	wrapRequestFetch?: (base: FetchImpl) => FetchImpl;
++	/** Wraps the transport beneath compression (request diagnostics: the bytes actually sent). */
++	wrapWireFetch?: (base: FetchImpl) => FetchImpl;
+ 	maxRetryDelayMs?: number;
+ 	sessionId?: string;
+ 	/** Parent conversation of a side request; routes OpenCode's `x-opencode-session` (see `applyInferenceHeaders`). */
+@@ -1250,21 +1255,105 @@
+ 	return undefined;
  }
  
+-/** Remember every thinking block from `messages.M.content.B` on, so later requests strip them. */
+-function rememberPrefixDroppedThinkingFrom(
+-	params: MessageCreateParamsStreaming,
+-	firstMessageIndex: number,
+-	firstBlockIndex: number,
+-	state: AnthropicProviderSessionState,
 +/**
 + * Validate a persisted replay-invalidation record before it can drop anything.
 + * A session file can carry anything in this field (older writers, hand edits,
@@ -99,7 +112,7 @@
 +	model: Model<"anthropic-messages">,
 +	endpoint: string | undefined,
 +	state: AnthropicProviderSessionState | undefined,
-+): void {
+ ): void {
 +	if (!state || !endpoint) return;
 +	for (const message of messages) {
 +		if (!message || message.role !== "assistant") continue;
@@ -111,25 +124,6 @@
 +	}
 +}
 +
- function hasStrictAnthropicTools(params: MessageCreateParamsStreaming): boolean {
- 	return params.tools?.some(tool => tool.strict === true) ?? false;
- }
-@@ -901,6 +944,10 @@
- 	 */
- 	dropPromptCacheBetas?: boolean;
- 	fetch?: FetchImpl;
-+	/** Wraps the request fetch above compression and below the cch rewriter (request diagnostics: the logical body). */
-+	wrapRequestFetch?: (base: FetchImpl) => FetchImpl;
-+	/** Wraps the transport beneath compression (request diagnostics: the bytes actually sent). */
-+	wrapWireFetch?: (base: FetchImpl) => FetchImpl;
- 	maxRetryDelayMs?: number;
- 	sessionId?: string;
- 	/** Parent conversation of a side request; routes OpenCode's `x-opencode-session` (see `applyInferenceHeaders`). */
-@@ -1737,39 +1784,59 @@
- 	return undefined;
- }
- 
--function rememberPrefixDroppedThinking(
 +/**
 + * Persist only an explicit client repair after a prefix-binding 400. A mismatch
 + * at messages.N.content.M strips signed/redacted thinking from that position
@@ -137,30 +131,16 @@
 + * reports follow applyReportedInputTransformations and never call this path.
 + */
 +function rememberPrefixBindingFailure(
- 	params: MessageCreateParamsStreaming,
--	transformations: readonly ProviderInputTransformation[],
++	params: MessageCreateParamsStreaming,
 +	message: string,
- 	state: AnthropicProviderSessionState | undefined,
--): void {
--	if (!state) return;
++	state: AnthropicProviderSessionState | undefined,
 +	output: AssistantMessage,
 +	scope: { endpoint: string | undefined; model: string },
 +): boolean {
 +	if (!state) return false;
 +	const match = PREFIX_BINDING_ERROR_PATH_PATTERN.exec(message);
- 	let firstMessageIndex: number | undefined;
- 	let firstBlockIndex: number | undefined;
--	for (const transformation of transformations) {
--		if (transformation.reason !== "prefix_binding_mismatch" || typeof transformation.path !== "string") continue;
--		const match = INPUT_TRANSFORMATION_PATH_PATTERN.exec(transformation.path);
--		if (!match) continue;
--		const messageIndex = Number(match[1]);
--		const blockIndex = Number(match[2]);
--		if (
--			firstMessageIndex === undefined ||
--			messageIndex < firstMessageIndex ||
--			(messageIndex === firstMessageIndex && blockIndex < (firstBlockIndex ?? Number.POSITIVE_INFINITY))
--		) {
++	let firstMessageIndex: number | undefined;
++	let firstBlockIndex: number | undefined;
 +	if (match) {
 +		firstMessageIndex = Number(match[1]);
 +		firstBlockIndex = Number(match[2]);
@@ -170,23 +150,22 @@
 +			if (!candidate || !Array.isArray(candidate.content)) continue;
 +			const blockIndex = candidate.content.findIndex(block => thinkingReplayKey(block) !== undefined);
 +			if (blockIndex < 0) continue;
- 			firstMessageIndex = messageIndex;
- 			firstBlockIndex = blockIndex;
++			firstMessageIndex = messageIndex;
++			firstBlockIndex = blockIndex;
 +			break;
- 		}
- 	}
--	if (firstMessageIndex === undefined || firstBlockIndex === undefined) return;
++		}
++	}
 +	if (firstMessageIndex === undefined || firstBlockIndex === undefined) return false;
 +	const keys: string[] = [];
  	for (let messageIndex = firstMessageIndex; messageIndex < params.messages.length; messageIndex++) {
--		const message = params.messages[messageIndex];
--		if (!message || !Array.isArray(message.content)) continue;
+-		const content = params.messages[messageIndex]?.content;
+-		if (!Array.isArray(content)) continue;
+-		for (let b = messageIndex === firstMessageIndex ? firstBlockIndex : 0; b < content.length; b++) {
+-			const key = thinkingReplayKey(content[b]!);
+-			if (key) state.prefixDroppedThinkingBlocks.add(key);
 +		const candidate = params.messages[messageIndex];
 +		if (!candidate || !Array.isArray(candidate.content)) continue;
- 		const blockStart = messageIndex === firstMessageIndex ? firstBlockIndex : 0;
--		for (let blockIndex = blockStart; blockIndex < message.content.length; blockIndex++) {
--			const key = thinkingReplayKey(message.content[blockIndex]!);
--			if (key) state.prefixDroppedThinkingBlocks.add(key);
++		const blockStart = messageIndex === firstMessageIndex ? firstBlockIndex : 0;
 +		for (let blockIndex = blockStart; blockIndex < candidate.content.length; blockIndex++) {
 +			const key = thinkingReplayKey(candidate.content[blockIndex]!);
 +			if (!key) continue;
@@ -205,11 +184,12 @@
 +	return true;
  }
  
- /**
-@@ -1802,31 +1869,6 @@
+ /** Replay keys of the latest assistant turn's thinking: the last assistant run joined only by tool results. */
+@@ -1289,30 +1378,6 @@
  	return keys;
  }
  
+-/** Remember the thinking blocks from the path a prefix-binding 400 names (else the first) on. */
 -function rememberPrefixBindingFailure(
 -	params: MessageCreateParamsStreaming,
 -	message: string,
@@ -217,37 +197,26 @@
 -): boolean {
 -	if (!state) return false;
 -	const match = PREFIX_BINDING_ERROR_PATH_PATTERN.exec(message);
--	let path = match ? `messages.${match[1]}.content.${match[2]}` : undefined;
--	if (!path) {
--		for (let messageIndex = 0; messageIndex < params.messages.length && !path; messageIndex++) {
--			const candidate = params.messages[messageIndex];
--			if (!candidate || !Array.isArray(candidate.content)) continue;
--			const blockIndex = candidate.content.findIndex(block => thinkingReplayKey(block) !== undefined);
--			if (blockIndex >= 0) path = `messages.${messageIndex}.content.${blockIndex}`;
+-	if (match) {
+-		rememberPrefixDroppedThinkingFrom(params, Number(match[1]), Number(match[2]), state);
+-		return true;
+-	}
+-	for (let messageIndex = 0; messageIndex < params.messages.length; messageIndex++) {
+-		const content = params.messages[messageIndex]?.content;
+-		if (!Array.isArray(content)) continue;
+-		const blockIndex = content.findIndex(block => thinkingReplayKey(block) !== undefined);
+-		if (blockIndex >= 0) {
+-			rememberPrefixDroppedThinkingFrom(params, messageIndex, blockIndex, state);
+-			return true;
 -		}
 -	}
--	if (!path) return false;
--	rememberPrefixDroppedThinking(
--		params,
--		[{ type: "thinking_dropped", reason: "prefix_binding_mismatch", path }],
--		state,
--	);
--	return true;
+-	return false;
 -}
 -
  /** Identify a reported drop by the dropped block's replay key, falling back to its wire path. */
  function reportedDropKey(params: MessageCreateParamsStreaming, path: string | undefined): string | undefined {
  	if (path === undefined) return undefined;
-@@ -2040,20 +2082,23 @@
- 			}
- 			const baseUrl = copilotBaseUrl ?? resolveAnthropicBaseUrl(model, apiKey) ?? "https://api.anthropic.com";
- 			const supportsEagerToolInputStreaming = resolveEagerToolInputStreamingSupport(model, baseUrl);
--			// A caller-owned client decides the endpoint itself (its `baseURL`, or an
--			// explicit opt-in); it receives the compaction beta per request. A transport
--			// exists only to compact, so its endpoint supports the beta.
-+			// Explicit clients and compaction transports own their endpoint support.
- 			const compactionSupported =
- 				transport !== undefined ||
+@@ -1510,12 +1575,17 @@
  				(options?.client
  					? supportsAnthropicCompactionOnClient(model, options.client)
  					: supportsAnthropicCompaction(model, baseUrl));
@@ -265,8 +234,8 @@
  			let disableStrictTools =
  				(providerSessionState?.strictToolsDisabled ?? false) || (model.compat?.disableStrictTools ?? false);
  			let dropFastMode = providerSessionState?.fastModeDisabled ?? false;
-@@ -3575,7 +3620,13 @@
- 						});
+@@ -2750,7 +2820,13 @@
+ 						logger.warn("anthropic: thinking prefix changed, stripping bound thinking and retrying", routeLog);
  						prefixBindingRetryAttempted = true;
  						prefixMismatchBehavior = undefined;
 -						dropAllThinking = !rememberPrefixBindingFailure(params, streamFailureMessage, providerSessionState);
@@ -277,23 +246,13 @@
 +							output,
 +							{ endpoint: replayEndpoint, model: model.id },
 +						);
- 						params = await rebuildParams(streamFailure);
- 						providerRetryAttempt = 0;
- 						output.content.length = 0;
-@@ -3584,6 +3635,9 @@
- 						output.upstreamModel = undefined;
- 						output.errorMessage = undefined;
- 						output.inputTransformations = undefined;
-+						// `droppedThinkingReplay` is deliberately NOT reset: the 400 the
-+						// failed attempt confirmed still holds for the retry's conversation,
-+						// and a retry that reports nothing must not lose the durable record.
- 						output.providerPayload = undefined;
- 						output.usage = createEmptyUsage(copilotDynamicHeaders?.premiumRequests);
- 						output.stopReason = "stop";
-@@ -4273,7 +4327,12 @@
- 	// Compression sits beneath the cch rewriter, which must hash the uncompressed
- 	// body. Catalog rules scope it to verified hosts (official API, Copilot), so
- 	// proxies pass through.
+ 						await replay("forfeit");
+ 						continue;
+ 					}
+@@ -3197,7 +3273,12 @@
+ 	// Disable Bun's native ~300s pre-response fetch timeout (#2422): the client arms its own.
+ 	const fetchOptions: AnthropicFetchOptions = { ...buildClaudeCodeTlsFetchOptions(model, baseUrl), timeout: false };
+ 	// Compression sits beneath the cch rewriter, which must hash the uncompressed body.
 -	const baseFetch = wrapFetchForRequestCompression(args.fetch ?? fetch, model);
 +	const wireFetch = args.wrapWireFetch ? args.wrapWireFetch(args.fetch ?? fetch) : (args.fetch ?? fetch);
 +	const compressedFetch = wrapFetchForRequestCompression(wireFetch, model);
@@ -301,12 +260,12 @@
 +	// would be handed gzip/zstd bytes) and the transport from below for the bytes actually sent.
 +	// They still sit beneath cch, so they record the exact body that goes on the wire.
 +	const baseFetch = args.wrapRequestFetch ? args.wrapRequestFetch(compressedFetch) : compressedFetch;
- 	// Only OAuth requests inject the CC billing header; no API-key request can ever
- 	// contain it, so there is no need to install the rewriter for those.
+ 	// Only OAuth requests carry the CC billing header.
  	const cchFetch = oauthToken ? wrapFetchForCch(baseFetch) : baseFetch;
+ 	const result = (
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -1345,6 +1345,25 @@
+@@ -1377,6 +1377,25 @@
  	[key: string]: unknown;
  }
  
@@ -332,7 +291,7 @@
  export interface UserMessage {
  	role: "user";
  	content: string | (TextContent | ImageContent)[];
-@@ -1518,6 +1537,12 @@
+@@ -1558,6 +1577,12 @@
  	disabledFeatures?: string[];
  	/** Provider-reported input rewrites such as dropped bound-thinking blocks. */
  	inputTransformations?: ProviderInputTransformation[];

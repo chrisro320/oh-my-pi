@@ -1,15 +1,15 @@
 --- a/src/tools/context-notes.ts
 +++ b/src/tools/context-notes.ts
-@@ -18,6 +18,7 @@
+@@ -11,6 +11,7 @@
  	MAX_CONTEXT_NOTES_BYTES,
  } from "../session/context-notes";
  import { cfgCompactionExperimentalContextManagement } from "../session/context-settings";
 +import type { SessionEntry } from "../session/session-entries";
  import type { ToolSession } from ".";
- import { throwIfAborted } from "./tool-errors";
+ import { ToolError, throwIfAborted } from "./tool-errors";
  
-@@ -76,6 +77,21 @@
- 	return resolveExperimentalContextSession(session) ? new ToolClass(session) : null;
+@@ -54,6 +55,21 @@
+ 	return manager;
  }
  
 +/**
@@ -30,9 +30,9 @@
  /** Reads or replaces the current branch's durable experimental notebook. */
  export class ContextNotesTool implements AgentTool<typeof contextNotesSchema, ContextNotesToolDetails> {
  	readonly name = "context_notes";
-@@ -140,7 +156,7 @@
+@@ -109,7 +125,7 @@
+ 			getExperimentalContextSession(this.session) !== manager ||
  			this.session.getSessionId?.() !== ownerId ||
- 			manager.getSessionId?.() !== ownerId ||
  			manager.branchNavigationRevision !== navigationRevision ||
 -			(branchLeafId !== undefined && !manager.getBranch().some(entry => entry.id === branchLeafId))
 +			!sameBranchContinues(manager.getBranch(), branchLeafId)

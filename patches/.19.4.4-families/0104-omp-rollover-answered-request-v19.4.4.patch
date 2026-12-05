@@ -6,34 +6,49 @@
 +</system-notice>
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -6,13 +6,17 @@
- 	isTurnStartEntry,
+@@ -8,25 +8,33 @@
  } from "@oh-my-pi/pi-agent-core/compaction";
+ import { V2_RETAINED_MESSAGE_TOKEN_BUDGET } from "@oh-my-pi/pi-agent-core/compaction/compaction-v2-streaming";
  import {
 +	type AssistantMessage,
  	coerceServiceTierByFamily,
 +	type ImageContent,
  	type Model,
+ 	type TextContent,
  	type OpenAIResponsesHistoryPayload,
  	type ServiceTierByFamily,
 +	type UserMessage,
  } from "@oh-my-pi/pi-ai";
  import * as snapcompact from "@oh-my-pi/snapcompact";
--import { isRecord } from "@oh-my-pi/pi-utils";
-+import { isRecord, prompt } from "@oh-my-pi/pi-utils";
+ import { isRecord } from "@oh-my-pi/pi-utils";
+ import * as prompt from "@oh-my-pi/pi-utils/prompt";
++import { flattenRichText } from "@oh-my-pi/pi-wire";
 +import rolloverAnsweredRequestTemplate from "../prompts/system/experimental-context-rollover-answered-request.md" with { type: "text" };
  import {
  	createBranchSummaryMessage,
  	createCompactionSummaryMessage,
-@@ -30,6 +34,7 @@
- 	getContextNotesProjection,
+ 	followedByStreamStallContinueReminder,
+ 	isEmptyErrorTurn,
++	isUserInvokedSkillPrompt,
+ 	isUserWrittenPrompt,
+ 	liveVoiceScopeChange,
+ 	PLAN_MODE_CONTEXT_MESSAGE_TYPE,
+ 	PREWALK_PLAN_MESSAGE_TYPE,
++	readSkillPromptDetails,
+ 	REWIND_REPORT_MESSAGE_TYPE,
++	skillPromptModelRichText,
+ 	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
+ } from "./messages";
+ import {
+@@ -36,6 +44,7 @@
  	type ContextNotesUpdate,
  } from "./context-notes";
+ import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
 +import { isTerminalTextAssistantAnswer } from "./queued-messages";
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -59,6 +64,136 @@
+@@ -65,6 +74,152 @@
  	);
  }
  
@@ -139,10 +154,16 @@
 +	const entry = path[requestIdx];
 +	const request =
 +		entry.type === "message" ? entry.message : entry.type === "custom_message" ? customMessageEntryMessage(entry) : undefined;
-+	if (request === undefined || !("content" in request)) return undefined;
++	if (request?.role !== "user" && request?.role !== "custom") return undefined;
++	let richText = request.role === "user" ? request.richText : undefined;
++	if (request.role === "custom" && isUserInvokedSkillPrompt(request)) {
++		const model = skillPromptModelRichText(textContent(request.content, "\n"), readSkillPromptDetails(request.details));
++		if (model !== undefined) richText = flattenRichText(model);
++	}
++	const firstReply = rolloverReplyBlock(reply);
 +	const content: UserMessage["content"] = [
 +		{ type: "text", text: ROLLOVER_ANSWERED_NOTICE },
-+		{ type: "text", text: rolloverReplyBlock(reply) },
++		{ type: "text", text: firstReply },
 +	];
 +	if (typeof request.content !== "string") {
 +		// Blocks are snapshotted (an image's file reference too): shake and other
@@ -160,8 +181,18 @@
 +	const attribution = declared ?? (request.role === "custom" ? "agent" : undefined);
 +	const key: object = entry.type === "message" ? entry.message : entry;
 +	const cached = answeredRolloverRequests.get(key);
-+	if (cached && sameReplay(cached, content, attribution, request.timestamp)) return cached;
++	const previous = cached?.richText;
++	if (
++		cached &&
++		(richText === undefined
++			? previous === undefined
++			: previous?.length === richText.length + 1 && richText.every((part, i) => part === previous[i + 1])) &&
++		sameReplay(cached, content, attribution, request.timestamp)
++	) return cached;
 +	const message: UserMessage = { role: "user", content, timestamp: request.timestamp };
++	// The provider projects an authored document in place of the display text.
++	// Carry the envelope with it; secrets and media still use the native projection.
++	if (richText !== undefined) message.richText = [`${ROLLOVER_ANSWERED_NOTICE}\n\n${firstReply}\n\n`, ...richText];
 +	if (attribution !== undefined) message.attribution = attribution;
 +	answeredRolloverRequests.set(key, message);
 +	return message;
@@ -170,7 +201,7 @@
  function hasLegacySnapcompactFrames(archive: snapcompact.Archive): boolean {
  	return archive.frames.some(frame => frame.font === undefined && frame.variant === undefined);
  }
-@@ -706,7 +841,11 @@
+@@ -823,7 +978,11 @@
  			for (let i = compactionIdx - 1; i > resetBoundaryIdx; i--) {
  				const entry = path[i];
  				if (!isRolloverRequestEntry(entry)) continue;

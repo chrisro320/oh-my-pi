@@ -1,0 +1,14 @@
+.19.4.4-families/0105-omp-usage-scoped-polling-v19.4.4.patch	NM	0105
+.19.4.4-families/family-image-budget-snapcompact-v19.4.4.patch	NM	0044
+.19.4.4-families/family-persistent-prefix-resume-v19.4.4.patch	NM	0043,0047,0076,0077,0084,0093
+.19.4.4-families/0046-omp-supersede-warm-prefix-guard-v19.4.4.patch	AGENT	0046
+.19.4.4-families/0069-omp-codex-effort-history-resume-v19.4.4.patch	AI	0069
+.19.4.4-families/0074-omp-anthropic-context-cache-boundaries-v19.4.4.patch	AI	0074
+.19.4.4-families/family-input-translation-v19.4.4.patch	NM	0082,0085
+.19.4.4-families/family-compaction-v19.4.4.patch	NM	0035,0063,0067,0068,0070,0088,0089,0096
+.19.4.4-families/0090-omp-oauth-durable-refresh-v19.4.4.patch	NM	0090
+.19.4.4-families/0094-omp-anthropic-thinking-drop-resume-v19.4.4.patch	AI	0094
+.19.4.4-families/0098-omp-tls-verify-transient-retry-v19.4.4.patch	AI	0098
+.19.4.4-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.4.4.patch	AGENT	0101
+.19.4.4-families/0104-omp-rollover-answered-request-v19.4.4.patch	NM	0104
+.19.4.4-families/0106-omp-context-notes-same-branch-save-v19.4.4.patch	AGENT	0106
