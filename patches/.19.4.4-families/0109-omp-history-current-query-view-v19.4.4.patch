@@ -1,0 +1,111 @@
+--- a/src/internal-urls/history-protocol.ts
++++ b/src/internal-urls/history-protocol.ts
+@@ -36,6 +36,8 @@
+ } from "../session/transcript-view";
+ import {
+ 	bashExecutionToText,
++	createBranchSummaryMessage,
++	createCompactionSummaryMessage,
+ 	pythonExecutionToText,
+ 	type BashExecutionMessage,
+ 	type BranchSummaryMessage,
+@@ -47,6 +49,7 @@
+ } from "../session/messages";
+ import { loadSessionMessagesReadOnly } from "../session/session-loader";
+ import type { SessionEntry } from "../session/session-entries";
++import { customMessageEntryMessage } from "../session/transcript/transcript-entry";
+ import historyPromptDoc from "../prompts/internal-urls/history.md" with { type: "text" };
+ import { artifactsDirsFromRegistry, sessionFilesFromDisk } from "./registry-helpers";
+ import type {
+@@ -154,6 +157,52 @@
+ 	preferredArtifactDir?: string;
+ }
+ 
++const CURRENT_HISTORY_QUERY_KEYS = new Set(["detail", "budget", "turns"]);
++
++function hasCurrentHistoryQuery(url: InternalUrl): boolean {
++	for (const key of url.searchParams.keys()) {
++		if (!CURRENT_HISTORY_QUERY_KEYS.has(key)) {
++			throw new Error(
++				`Invalid history://current query parameter "${key}"; supported parameters are detail, budget, turns`,
++			);
++		}
++	}
++	return url.searchParams.size > 0;
++}
++
++function detailWithoutThinking(detail: TranscriptDetailRequest): TranscriptDetailRequest {
++	if (detail === "auto") return { thinking: "omit" };
++	if (typeof detail === "string") {
++		return { user: detail, assistant: detail, thinking: "omit", call: detail, result: detail };
++	}
++	return { ...detail, thinking: "omit" };
++}
++
++function branchEntriesToMessages(entries: readonly SessionEntry[], includeThinking: boolean): AgentMessage[] {
++	const messages: AgentMessage[] = [];
++	for (const entry of entries) {
++		if (entry.type === "message") {
++			messages.push(entry.message);
++		} else if (entry.type === "custom_message") {
++			const message = customMessageEntryMessage(entry);
++			if (message) messages.push(message);
++		} else if (entry.type === "compaction") {
++			messages.push(
++				createCompactionSummaryMessage(
++					summaryText(entry.summary, includeThinking),
++					entry.tokensBefore,
++					entry.timestamp,
++				),
++			);
++		} else if (entry.type === "branch_summary" && entry.summary) {
++			messages.push(
++				createBranchSummaryMessage(summaryText(entry.summary, includeThinking), entry.fromId, entry.timestamp),
++			);
++		}
++	}
++	return messages;
++}
++
+ /**
+  * `full` for `history://current/full`, `bare` for `history://current` (which
+  * means the same unless an agent is named `current`), undefined for any other
+@@ -163,8 +212,8 @@
+ 	const agentId = url.rawHost || url.hostname;
+ 	if (agentId.toLowerCase() !== "current") return undefined;
+ 	if (!url.pathname || url.pathname === "/") return "bare";
+-	if (url.pathname !== "/full" || url.search || url.hash) {
+-		throw new Error("Invalid history://current route; use exactly history://current/full (selectors may follow it)");
++	if (url.pathname !== "/full" || url.hash) {
++		throw new Error("Invalid history://current route; use history://current/full (optional ?detail=&budget=&turns= and selectors)");
+ 	}
+ 	return "full";
+ }
+@@ -480,10 +529,26 @@
+ 		if (!branch) {
+ 			throw new Error("history://current/full requires a bound live session branch");
+ 		}
++		if (url.hash) {
++			throw new Error("Invalid history://current route; use history://current/full (optional ?detail=&budget=&turns= and selectors)");
++		}
+ 		// The caller reads its own branch: reasoning goes back to the model that wrote it.
+ 		const reader = context.session?.getActiveModel?.();
++		const includeThinking = reader !== undefined && readerIncludesThinking(reader);
++		if (hasCurrentHistoryQuery(url)) {
++			const options = historyViewOptions(url, "# Current branch");
++			if (!includeThinking) options.detail = detailWithoutThinking(options.detail);
++			const content = renderTranscriptMessages(branchEntriesToMessages(branch, includeThinking), options).text;
++			return {
++				url: url.href,
++				content,
++				contentType: "text/markdown",
++				size: Buffer.byteLength(content, "utf-8"),
++				notes: ["Source: caller-bound live session branch (transcript view)"],
++			};
++		}
+ 		const content = formatCurrentBranchFullHistory(branch, {
+-			includeThinking: reader !== undefined && readerIncludesThinking(reader),
++			includeThinking,
+ 		});
+ 		return {
+ 			url: url.href,

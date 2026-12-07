@@ -430,6 +430,18 @@
       ],
       "patch": ".19.4.4-families/0108-omp-mcp-tool-command-overflow-bound-v19.4.4.patch",
       "sha256": "3c69e5139127b97cb9a92a7d89d7ecfb6e5ad6f163860ba0efda40e6f9c01413"
+    },
+    {
+      "id": "0109-omp-history-current-query-view",
+      "root": "AGENT",
+      "capabilities": [
+        "0109"
+      ],
+      "paths": [
+        "pi-coding-agent/src/internal-urls/history-protocol.ts"
+      ],
+      "patch": ".19.4.4-families/0109-omp-history-current-query-view-v19.4.4.patch",
+      "sha256": "1549fa612df33e9ee117f1666e420cb96d21ca7e4162b9118110cbc5c614c545"
     }
   ],
   "upstream_adoptions": [
@@ -518,5 +530,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "3a9006e69f9e8642cafc5703d915af24db73c7e3d2d70d856329e2d3c3d7f247"
+  "candidate_tree_sha256": "72fee2804621b11b459cd14e0e4359760fb226b3e844dbe28d9a261413231c3a"
 }

@@ -14,3 +14,4 @@
 .19.4.4-families/0106-omp-context-notes-same-branch-save-v19.4.4.patch	AGENT	0106
 .19.4.4-families/0107-omp-eval-omit-mounted-tool-names-v19.4.4.patch	AGENT	0107
 .19.4.4-families/0108-omp-mcp-tool-command-overflow-bound-v19.4.4.patch	AGENT	0108
+.19.4.4-families/0109-omp-history-current-query-view-v19.4.4.patch	AGENT	0109
