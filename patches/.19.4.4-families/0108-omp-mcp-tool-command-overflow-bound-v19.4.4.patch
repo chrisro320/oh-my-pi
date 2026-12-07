@@ -1,0 +1,33 @@
+--- a/src/sdk.ts
++++ b/src/sdk.ts
+@@ -4715,14 +4715,20 @@
+ 						cfgToolsCommandInline.get(settings),
+ 					)
+ 				: undefined;
+-			const projection = projectMountedMCPToolCommandGuidance(
++			const mountedMcpRoutes = Array.from(
+ 				collectMountedMCPToolRoutes(toolCommands ? listToolCommands(toolCommands) : []),
+ 			);
++			const projection = projectMountedMCPToolCommandGuidance(mountedMcpRoutes);
+ 			const routedCatalogNames = new Set(
+ 				projection.mappings
+ 					.filter(mapping => toolCommandPromptDocs?.catalog.has(mapping.name))
+ 					.map(mapping => mapping.name),
+ 			);
++			const mcpCatalogNames = new Set(
++				mountedMcpRoutes
++					.filter(route => toolCommandPromptDocs?.catalog.has(route.name))
++					.map(route => route.name),
++			);
+ 			if (projection.mappings.length > 0 || projection.hasOmittedMappings) {
+ 				appendParts.push(
+ 					prompt
+@@ -4804,7 +4810,7 @@
+ 				excludeAgentsMd,
+ 				mountedCommands: toolCommands ? toolCommandEntries(toolCommands) : [],
+ 				toolCommandDocs: toolCommandPromptDocs
+-					? renderToolCommandPromptDocs(toolCommandPromptDocs, routedCatalogNames)
++					? renderToolCommandPromptDocs(toolCommandPromptDocs, mcpCatalogNames)
+ 					: "",
+ 				resolvedCustomPrompt: options.customSystemPrompt,
+ 				systemPromptTemplate: options.systemPromptTemplate,
