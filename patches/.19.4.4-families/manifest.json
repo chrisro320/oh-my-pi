@@ -442,6 +442,22 @@
       ],
       "patch": ".19.4.4-families/0109-omp-history-current-query-view-v19.4.4.patch",
       "sha256": "1549fa612df33e9ee117f1666e420cb96d21ca7e4162b9118110cbc5c614c545"
+    },
+    {
+      "id": "0110-omp-mcp-mount-scope-isolation",
+      "root": "AGENT",
+      "capabilities": [
+        "0110"
+      ],
+      "paths": [
+        "pi-coding-agent/src/mcp/manager.ts",
+        "pi-coding-agent/src/o2ctl/mcp.ts",
+        "pi-coding-agent/src/sdk.ts",
+        "pi-coding-agent/src/thread/services/integrations.ts",
+        "pi-coding-agent/src/thread/services/mcp-remote.ts"
+      ],
+      "patch": ".19.4.4-families/0110-omp-mcp-mount-scope-isolation-v19.4.4.patch",
+      "sha256": "678493be43488346930cd923f0bc95a14c9f3ff046f8b62672748b293e4fc9d6"
     }
   ],
   "upstream_adoptions": [
@@ -530,5 +546,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "72fee2804621b11b459cd14e0e4359760fb226b3e844dbe28d9a261413231c3a"
+  "candidate_tree_sha256": "cedd311e99fb835d4837c785df9dc2a753de4ff55a0850000fe2b011251847ba"
 }

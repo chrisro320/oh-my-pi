@@ -1,0 +1,332 @@
+--- a/src/mcp/manager.ts
++++ b/src/mcp/manager.ts
+@@ -333,19 +333,16 @@
+ 		options?: MCPInputRequestOptions,
+ 	): Promise<MCPResourceReadResult | undefined>;
+ 	/** Server-provided instructions by server name. */
+-	getServerInstructions(): Map<string, string>;
++	getServerInstructions(scope?: MCPToolScope): Map<string, string>;
+ 	/** Apply the browser-MCP filter after the built-in browser capability toggled. */
+ 	reconcileBrowserFilter(enabled: boolean): Promise<void>;
+ 	/** Connect `config` as server `name` for this process; `undefined` activates a configured but inactive server. Resolves once its tools are published and the owning session refreshed. */
+ 	mountServer(name: string, config: MCPServerConfig | undefined, options?: MCPMountOptions): Promise<MCPServerSummary>;
+ 	/** Disconnect and forget a mounted server; rejects for configured or unknown names. */
+-	unmountServer(name: string): Promise<void>;
+-	/** Manual reconnect (`/mcp reconnect` semantics: restart upstream, reload tools); rejects when it fails. */
+-	restartServer(name: string): Promise<MCPServerSummary>;
+-	/** Every configured, connected, and mounted server, sorted by name. */
+-	listServers(): MCPServerSummary[];
+-	/** One server's detail, undefined when unknown. */
+-	describeServer(name: string): MCPServerDetail | undefined;
++	unmountServer(name: string, scope?: MCPToolScope): Promise<void>;
++	restartServer(name: string, scope?: MCPToolScope): Promise<MCPServerSummary>;
++	listServers(scope?: MCPToolScope): MCPServerSummary[];
++	describeServer(name: string, scope?: MCPToolScope): MCPServerDetail | undefined;
+ }
+ 
+ /** Where a server in {@link MCPManagerApi.listServers} comes from. */
+@@ -380,11 +377,12 @@
+ 	replace?: boolean;
+ 	/** Aborts the connect; nothing stays mounted or leased. */
+ 	signal?: AbortSignal;
++	scope?: MCPToolScope;
+ }
+ 
+-/** A server mounted at runtime: the config it connects with, in memory only. */
+ interface MountedServer {
+ 	readonly config: MCPServerConfig;
++	readonly scopes: Set<MCPToolScope>;
+ }
+ 
+ /** Process-global MCP manager accessors a subagent worker installs in place of its own (empty) slot. */
+@@ -1382,7 +1380,17 @@
+ 				if (scopes.delete(scope)) grants.push({ server, tool, entry: id, issuer: this.#owner });
+ 			}
+ 		}
+-		if (grants.length > 0) this.#toolViewsRevision++;
++		let mountChanged = false;
++		for (const [name, mount] of this.#mounts) {
++			if (!mount.scopes.delete(scope)) continue;
++			mountChanged = true;
++			if (mount.scopes.size === 0) {
++				void this.#forgetMount(name).catch(error =>
++					logger.debug("Failed to unmount subagent MCP server on scope close", { path: `mcp:${name}`, error }),
++				);
++			}
++		}
++		if (grants.length > 0 || mountChanged) this.#toolViewsRevision++;
+ 		return grants;
+ 	}
+ 
+@@ -1506,9 +1514,11 @@
+ 	}
+ 
+ 	getTools(scope: MCPToolScope = OWNER_TOOL_SCOPE): CustomTool<TSchema, MCPToolDetails>[] {
+-		if (this.#scopedTools.size === 0) return this.#tools;
++		if (this.#scopedTools.size === 0 && this.#mounts.size === 0) return this.#tools;
+ 		return this.#tools.filter(tool => {
+-			const entry = this.#scopedTools.get(tool.mcpServerName ?? "")?.get(tool.mcpToolName ?? "");
++			const server = tool.mcpServerName ?? "";
++			if (!this.#isMountVisible(server, scope)) return false;
++			const entry = this.#scopedTools.get(server)?.get(tool.mcpToolName ?? "");
+ 			return entry === undefined || entry.scopes.has(scope);
+ 		});
+ 	}
+@@ -1746,16 +1756,21 @@
+ 			this.#pendingConnections.has(name)
+ 		);
+ 	}
++	#isMountVisible(name: string, scope: MCPToolScope): boolean {
++		const mount = this.#mounts.get(name);
++		return !mount || mount.scopes.has(scope);
++	}
+ 
+-	listServers(): MCPServerSummary[] {
++	listServers(scope: MCPToolScope = OWNER_TOOL_SCOPE): MCPServerSummary[] {
+ 		const names = new Set([...this.getAllServerNames(), ...this.#serverConfigs.keys()]);
+ 		return [...names]
++			.filter(name => this.#isMountVisible(name, scope))
+ 			.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+ 			.map(name => this.#summarize(name));
+ 	}
+ 
+-	describeServer(name: string): MCPServerDetail | undefined {
+-		if (!this.#isKnown(name)) return undefined;
++	describeServer(name: string, scope: MCPToolScope = OWNER_TOOL_SCOPE): MCPServerDetail | undefined {
++		if (!this.#isKnown(name) || !this.#isMountVisible(name, scope)) return undefined;
+ 		const connection = this.#connections.get(name);
+ 		const detail: MCPServerDetail = {
+ 			...this.#summarize(name),
+@@ -1793,20 +1808,28 @@
+ 		options: MCPMountOptions = {},
+ 	): Promise<MCPServerSummary> {
+ 		const { replace = false, signal } = options;
++		const callerScope = options.scope ?? OWNER_TOOL_SCOPE;
+ 		const nameError = validateServerName(name);
+ 		if (nameError) throw new Error(nameError);
+ 		signal?.throwIfAborted();
+ 		const activate = config === undefined;
+-		this.#assertMountable(name, activate, replace);
++		const attachedBefore = await this.#attachExistingMount(name, activate, replace, callerScope, signal);
++		if (attachedBefore) return attachedBefore;
++		this.#assertMountable(name, activate, replace, callerScope);
+ 		const resolved = config ?? (await this.#loadInactiveConfig(name));
+ 		const configErrors = validateServerConfig(name, resolved);
+ 		if (configErrors.length > 0) throw new Error(configErrors.join("; "));
+ 		signal?.throwIfAborted();
+-		// The lookup awaited: a discovery or another mount may have claimed the name since.
+-		this.#assertMountable(name, activate, replace);
++		const attachedAfter = await this.#attachExistingMount(name, activate, replace, callerScope, signal);
++		if (attachedAfter) return attachedAfter;
++		this.#assertMountable(name, activate, replace, callerScope);
+ 
+-		const mount: MountedServer = { config: resolved };
+-		const replacing = this.#mounts.has(name);
++		const existingMount = this.#mounts.get(name);
++		const mount: MountedServer = {
++			config: resolved,
++			scopes: existingMount ? new Set([...existingMount.scopes, callerScope]) : new Set([callerScope]),
++		};
++		const replacing = existingMount !== undefined;
+ 		this.#mounts.set(name, mount);
+ 		let dropping: Promise<void> | undefined;
+ 		const drop = (): Promise<void> => {
+@@ -1831,21 +1854,29 @@
+ 		return this.#summarize(name);
+ 	}
+ 
+-	async unmountServer(name: string): Promise<void> {
+-		if (!this.#mounts.has(name)) {
++	async unmountServer(name: string, scope: MCPToolScope = OWNER_TOOL_SCOPE): Promise<void> {
++		const mount = this.#mounts.get(name);
++		if (!mount || !mount.scopes.has(scope)) {
+ 			throw new Error(
+-				this.#isKnown(name)
++				this.#isKnown(name) && !mount
+ 					? `"${name}" is a configured MCP server, not a mount`
+ 					: `MCP server "${name}" is not mounted`,
+ 			);
+ 		}
++		mount.scopes.delete(scope);
++		if (mount.scopes.size > 0) {
++			this.#emitToolsChanged();
++			if (scope === OWNER_TOOL_SCOPE) {
++				await this.#notifyOwnerToolsChanged().catch(() => {});
++			}
++			return;
++		}
+ 		await this.#forgetMount(name);
+ 		await this.#ownerToolsRun?.catch(() => {});
+ 	}
+ 
+-	async restartServer(name: string): Promise<MCPServerSummary> {
+-		if (!this.#isKnown(name)) throw new Error(`Unknown MCP server "${name}"`);
+-		// A mount outlives `disconnectAll`, which forgets the config a reconnect reads.
++	async restartServer(name: string, scope: MCPToolScope = OWNER_TOOL_SCOPE): Promise<MCPServerSummary> {
++		if (!this.#isKnown(name) || !this.#isMountVisible(name, scope)) throw new Error(`Unknown MCP server "${name}"`);
+ 		const mount = this.#mounts.get(name);
+ 		if (mount && !this.#serverConfigs.has(name)) this.#serverConfigs.set(name, mount.config);
+ 		const connection = await this.reconnectServer(name, { manual: true });
+@@ -1857,9 +1888,33 @@
+ 		return this.#summarize(name);
+ 	}
+ 
+-	/** Reject a mount of `name` that would shadow a configured server or, without `replace`, another mount. */
+-	#assertMountable(name: string, activate: boolean, replace: boolean): void {
+-		if (this.#mounts.has(name)) {
++	async #attachExistingMount(
++		name: string,
++		activate: boolean,
++		replace: boolean,
++		callerScope: MCPToolScope,
++		signal: AbortSignal | undefined,
++	): Promise<MCPServerSummary | undefined> {
++		const existing = this.#mounts.get(name);
++		if (!existing || replace || !activate || existing.scopes.has(callerScope)) return undefined;
++		const pending = this.#pendingReconnections.get(name);
++		if (pending) await pending;
++		signal?.throwIfAborted();
++		if (this.#mounts.get(name) !== existing || !this.#connections.has(name)) return undefined;
++		existing.scopes.add(callerScope);
++		this.#emitToolsChanged();
++		if (callerScope === OWNER_TOOL_SCOPE) {
++			await this.#notifyOwnerToolsChanged().catch(() => {});
++		}
++		return this.#summarize(name);
++	}
++
++	#assertMountable(name: string, activate: boolean, replace: boolean, callerScope: MCPToolScope): void {
++		const existing = this.#mounts.get(name);
++		if (existing) {
++			if (!existing.scopes.has(callerScope) && callerScope !== OWNER_TOOL_SCOPE) {
++				throw new Error(`"${name}" is already mounted by another session`);
++			}
+ 			if (!replace) throw new Error(`"${name}" is already mounted; replace it to swap its config`);
+ 			return;
+ 		}
+@@ -2618,9 +2673,10 @@
+ 	 * shifts with late connects and reconnects; sorting keeps the rendered
+ 	 * "## MCP Server Instructions" section byte-stable so the provider prompt cache survives.
+ 	 */
+-	getServerInstructions(): Map<string, string> {
++	getServerInstructions(scope: MCPToolScope = OWNER_TOOL_SCOPE): Map<string, string> {
+ 		const instructions: [string, string][] = [];
+ 		for (const [name, connection] of this.#connections) {
++			if (!this.#isMountVisible(name, scope)) continue;
+ 			if (connection.config.instructions !== false && connection.instructions) {
+ 				instructions.push([name, connection.instructions]);
+ 			}
+--- a/src/o2ctl/mcp.ts
++++ b/src/o2ctl/mcp.ts
+@@ -351,7 +351,12 @@
+ 				manager,
+ 				mount.name,
+ 				mount.config,
+-				() => manager.mountServer(mount.name, mount.config, { replace: mount.replace, signal }),
++				() =>
++					manager.mountServer(mount.name, mount.config, {
++						replace: mount.replace,
++						signal,
++						scope: session.mcpToolScope,
++					}),
+ 				signal,
+ 			);
+ 			await session.syncMCPTools?.();
+@@ -360,7 +365,7 @@
+ 		case "list":
+ 		case "ls": {
+ 			if (rest.length !== 0) return usage(`mcp ${action} takes no arguments`);
+-			const servers = manager.listServers();
++			const servers = manager.listServers(session.mcpToolScope);
+ 			return ok(servers.length === 0 ? "No MCP servers\n" : `${servers.map(listRow).join("\n")}\n`);
+ 		}
+ 		case "unmount":
+@@ -369,12 +374,12 @@
+ 			const [name] = rest;
+ 			if (!name || rest.length !== 1) return usage(`mcp ${action} takes a server name`);
+ 			if (action === "status") {
+-				const detail = manager.describeServer(name);
++				const detail = manager.describeServer(name, session.mcpToolScope);
+ 				if (!detail) throw new Error(`unknown MCP server "${name}"`);
+ 				return ok(statusText(detail));
+ 			}
+ 			if (action === "unmount") {
+-				await manager.unmountServer(name);
++				await manager.unmountServer(name, session.mcpToolScope);
+ 				await session.syncMCPTools?.();
+ 				return ok(`unmounted ${name}\n`);
+ 			}
+@@ -383,7 +388,7 @@
+ 				manager,
+ 				name,
+ 				undefined,
+-				() => manager.restartServer(name),
++				() => manager.restartServer(name, session.mcpToolScope),
+ 				signal,
+ 			);
+ 			await session.syncMCPTools?.();
+--- a/src/sdk.ts
++++ b/src/sdk.ts
+@@ -4604,7 +4604,7 @@
+ 		let hostMcpServerInstructions: (() => Map<string, string> | undefined) | undefined;
+ 		/** Live server instructions from the session's own manager and any host source, sorted by server name. */
+ 		const readMcpServerInstructions = (): Map<string, string> | undefined => {
+-			const own = mcpManager?.getServerInstructions();
++			const own = mcpManager?.getServerInstructions(options.mcpToolScope);
+ 			const hosted = hostMcpServerInstructions?.();
+ 			if (!hosted || hosted.size === 0) return own;
+ 			if (!own || own.size === 0) return hosted;
+@@ -5852,7 +5852,7 @@
+ 			reconcileBrowserMcpFilter: mcpManager
+ 				? async enabled => {
+ 						await mcpManager.reconcileBrowserFilter(enabled);
+-						return mcpManager.getTools();
++						return mcpManager.getTools(options.mcpToolScope);
+ 					}
+ 				: undefined,
+ 			restrictToolNames,
+--- a/src/thread/services/integrations.ts
++++ b/src/thread/services/integrations.ts
+@@ -402,13 +402,13 @@
+ 		ensureServerResources: (manager, name) => manager.ensureServerResources(name),
+ 		waitForPendingConnections: manager => manager.waitForPendingConnections(),
+ 		readServerResource: (manager, name, uri, options) => manager.readServerResource(name, uri, options),
+-		serverInstructions: manager => manager.getServerInstructions(),
++		serverInstructions: (manager, scope) => manager.getServerInstructions(scope),
+ 		reconcileBrowserFilter: (manager, enabled) => manager.reconcileBrowserFilter(enabled),
+ 		mountServer: (manager, name, config, options) => manager.mountServer(name, config, options),
+-		unmountServer: (manager, name) => manager.unmountServer(name),
+-		restartServer: (manager, name) => manager.restartServer(name),
+-		listServers: manager => manager.listServers(),
+-		describeServer: (manager, name) => manager.describeServer(name),
++		unmountServer: (manager, name, scope) => manager.unmountServer(name, scope),
++		restartServer: (manager, name, scope) => manager.restartServer(name, scope),
++		listServers: (manager, scope) => manager.listServers(scope),
++		describeServer: (manager, name, scope) => manager.describeServer(name, scope),
+ 	};
+ }
+ 
+--- a/src/thread/services/mcp-remote.ts
++++ b/src/thread/services/mcp-remote.ts
+@@ -61,16 +61,16 @@
+ 		[name: string, uri: string, options: MCPInputRequestOptions | undefined],
+ 		MCPResourceReadResult | undefined
+ 	>;
+-	serverInstructions: RpcMethod<[], Map<string, string>>;
++	serverInstructions: RpcMethod<[scope?: MCPToolScope], Map<string, string>>;
+ 	reconcileBrowserFilter: RpcMethod<[enabled: boolean], void>;
+ 	mountServer: RpcMethod<
+ 		[name: string, config: MCPServerConfig | undefined, options: MCPMountOptions | undefined],
+ 		MCPServerSummary
+ 	>;
+-	unmountServer: RpcMethod<[name: string], void>;
+-	restartServer: RpcMethod<[name: string], MCPServerSummary>;
+-	listServers: RpcMethod<[], MCPServerSummary[]>;
+-	describeServer: RpcMethod<[name: string], MCPServerDetail | undefined>;
++	unmountServer: RpcMethod<[name: string, scope?: MCPToolScope], void>;
++	restartServer: RpcMethod<[name: string, scope?: MCPToolScope], MCPServerSummary>;
++	listServers: RpcMethod<[scope?: MCPToolScope], MCPServerSummary[]>;
++	describeServer: RpcMethod<[name: string, scope?: MCPToolScope], MCPServerDetail | undefined>;
+ };
+ 
+ /** Worker-side proxy of one main-thread `MCPManager`. */
