@@ -406,6 +406,18 @@
       ],
       "patch": ".19.4.4-families/0106-omp-context-notes-same-branch-save-v19.4.4.patch",
       "sha256": "0d1338dd3e81de10a8025f3bd685f40d55ddf4e4a0c32bb21da9a3d2283c5e49"
+    },
+    {
+      "id": "0107-omp-eval-omit-mounted-tool-names",
+      "root": "AGENT",
+      "capabilities": [
+        "0107"
+      ],
+      "paths": [
+        "pi-coding-agent/src/session/session-tools.ts"
+      ],
+      "patch": ".19.4.4-families/0107-omp-eval-omit-mounted-tool-names-v19.4.4.patch",
+      "sha256": "ba279166c8e922abc6488eb684ae552dc8ce310ac25988a607c82a15497eb85d"
     }
   ],
   "upstream_adoptions": [
@@ -494,5 +506,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "fc254c5bb8d5b7ffb3de49711c67fde74e6ce6b5832c2707b52277764c1681b9"
+  "candidate_tree_sha256": "9bee01bd7ac6853e6f8662b399a322bf5d61b0cc221a7f6da22af56fef8270a1"
 }

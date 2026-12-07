@@ -12,3 +12,4 @@
 .19.4.4-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.4.4.patch	AGENT	0101
 .19.4.4-families/0104-omp-rollover-answered-request-v19.4.4.patch	NM	0104
 .19.4.4-families/0106-omp-context-notes-same-branch-save-v19.4.4.patch	AGENT	0106
+.19.4.4-families/0107-omp-eval-omit-mounted-tool-names-v19.4.4.patch	AGENT	0107

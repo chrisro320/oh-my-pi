@@ -4,7 +4,7 @@
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.4.4 | `.19.4.4-families/plan.tsv` + `manifest.json` | 34（27 本機＋7 上游採用） | 14 | 14 |
+| 19.4.4 | `.19.4.4-families/plan.tsv` + `manifest.json` | 35（28 本機＋7 上游採用） | 15 | 15 |
 
 ## 1. 指令
 
@@ -20,7 +20,7 @@
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.4.4 能力表（34 項：27 本機＋7 上游採用）
+## 2. 19.4.4 能力表（35 項：28 本機＋7 上游採用）
 
 `family patch` 欄是 `patches/.19.4.4-families/` 下的檔名去掉 `-v19.4.4.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
@@ -60,6 +60,7 @@
 | 0104 | notes-backed rollover 補回的最後請求若截斷前已有文字回覆：改成一般使用者訊息，附第一則回覆（最多 2,000 字），不再包成「插話、最優先」；未回覆者照舊。18.20.0 的 answered 判定也把中途成功的 `write out://` 回覆算作已回覆（該 `toolCallId` 有非錯誤結果且在 compaction index 之前） | `0104-omp-rollover-answered-request` |
 | 0105 | 狀態列額度：只查目前 provider；Anthropic 只在自己的回合查、至少隔 60 秒，其他回合只讀快取 | `0105-omp-usage-scoped-polling` |
 | 0106 | `context_notes` 存檔前記下的最後一筆紀錄仍在目前分支、其後沒有 compaction／reset boundary 就放行，不再因同批 `write` 之後自己的 `tool_execution_start` 紀錄誤報「session branch changed」；換分支、換 session、session 關閉仍拒存 | `0106-omp-context-notes-same-branch-save` |
+| 0107 | `eval` 工具描述的 `Session tool names:` 只列頂層工具，排除已掛進 `Tool Commands` 的按需工具（含按需 MCP），`eval` 橋接仍保留其呼叫能力 | `0107-omp-eval-omit-mounted-tool-names` |
 
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
 

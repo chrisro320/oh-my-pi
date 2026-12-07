@@ -1,0 +1,34 @@
+--- a/src/session/session-tools.ts
++++ b/src/session/session-tools.ts
+@@ -1025,8 +1025,7 @@
+ 			findHintVisible: this.getEnabledToolNames().includes("find"),
+ 			evalPreludes: this.#host.evalPreludes(),
+ 			sessionAgents: this.#host.sessionAgents(),
+-			// Eval-bound tools stay callable by name; their namespaces advertise them.
+-			evalToolNames: this.getEvalBridgeToolNames().filter(name => !this.#evalBoundNames.has(name)),
++			evalToolNames: this.#advertisedEvalToolNames(),
+ 			perCallModelAdvertisement: getPerCallModelAdvertisement(
+ 				this.#host.settings,
+ 				this.#host.model(),
+@@ -1225,6 +1224,21 @@
+ 		}
+ 		return [...names];
+ 	}
++
++	#advertisedEvalToolNames(): string[] {
++		const mounted = this.#toolCommands?.mountedNames;
++		const names = new Set<string>();
++		for (const name of this.getEnabledToolNames()) {
++			if (this.#evalBoundNames.has(name) || mounted?.has(name)) continue;
++			const tool = this.#toolRegistry.get(name);
++			if (!tool || !isEvalBridgeToolCallable(tool)) continue;
++			names.add(name);
++			if (tool.customWireName && resolveToolWireName(this.#toolRegistry, tool.customWireName) === tool) {
++				names.add(tool.customWireName);
++			}
++		}
++		return [...names];
++	}
+ 
+ 	/**
+ 	 * Whether a registry entry came from a built-in factory.
