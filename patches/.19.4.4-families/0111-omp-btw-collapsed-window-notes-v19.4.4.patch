@@ -1,0 +1,116 @@
+--- a/src/modes/controllers/btw-controller.ts
++++ b/src/modes/controllers/btw-controller.ts
+@@ -29,7 +29,10 @@
+ import { sanitizeErrorLine } from "../view-model/chrome/error-block";
+ import type { AgentViewSession, AgentViewSessionManager } from "../../session/agent-session-handle";
+ import type { DroppedPrompt } from "../../session/agent-session-types";
+-import { cfgBtwInject } from "../settings";
++import { getAnthropicCompactionPayload, isTurnStartEntry } from "@oh-my-pi/pi-agent-core/compaction";
++import type { CompactionEntry, SessionEntry } from "../../session/session-entries";
++import { isUserRequestEntry } from "../../session/transcript/transcript-entry";
++import { cfgBtwInject, cfgDisplayCollapseCompacted } from "../settings";
+ import type { InteractiveModeContext } from "../types";
+ 
+ interface BtwRequest extends BtwTurnStart {
+@@ -95,6 +98,51 @@
+ 	return panel.status.peek() === "complete" && visibleAnswer(panel).length > 0;
+ }
+ 
++function visibleBtwBranchSlice(
++	branch: readonly SessionEntry[],
++	collapseCompacted: boolean,
++): { startIndex: number; allowRootNullLeaf: boolean } {
++	if (!collapseCompacted) return { startIndex: 0, allowRootNullLeaf: true };
++	let compactionIdx = -1;
++	let resetBoundaryIdx = -1;
++	for (let i = 0; i < branch.length; i++) {
++		const entry = branch[i];
++		if (entry.type === "compaction") compactionIdx = i;
++		else if (entry.type === "reset_boundary") resetBoundaryIdx = i;
++	}
++	if (resetBoundaryIdx >= 0 && resetBoundaryIdx > compactionIdx) {
++		return { startIndex: resetBoundaryIdx, allowRootNullLeaf: false };
++	}
++	if (compactionIdx >= 0) {
++		const compaction = branch[compactionIdx] as CompactionEntry;
++		const anthropicPayload = getAnthropicCompactionPayload(compaction.preserveData);
++		const firstKeptIdx = branch.findIndex(
++			(entry, index) => index < compactionIdx && entry.id === compaction.firstKeptEntryId,
++		);
++		const snapshotIdx = compaction.providerReplayThroughEntryId
++			? branch.findIndex(entry => entry.id === compaction.providerReplayThroughEntryId)
++			: -1;
++		const retainedStart =
++			firstKeptIdx >= 0
++				? firstKeptIdx
++				: anthropicPayload && compaction.firstKeptEntryId === "" && snapshotIdx >= 0 && snapshotIdx < compactionIdx
++					? snapshotIdx + 1
++					: compactionIdx;
++		let displayStartIdx = retainedStart;
++		if (retainedStart < compactionIdx) {
++			for (let i = retainedStart; i < compactionIdx; i++) {
++				const entry = branch[i];
++				if (isTurnStartEntry(entry) && (entry.type !== "custom_message" || isUserRequestEntry(entry))) {
++					displayStartIdx = i;
++					break;
++				}
++			}
++		}
++		return { startIndex: displayStartIdx, allowRootNullLeaf: displayStartIdx === 0 && compactionIdx > 0 };
++	}
++	return { startIndex: 0, allowRootNullLeaf: true };
++}
++
+ export class BtwController {
+ 	#activeRequest: BtwRequest | undefined;
+ 	#branchInFlight = false;
+@@ -1002,10 +1050,15 @@
+ 
+ 	#placeNotes(store: BtwHistoryStore): void {
+ 		const shown = new Set(untrack(this.ctx.shell.transcript.blocks));
++		const branch = this.#sessionManager.getBranch();
++		const { startIndex, allowRootNullLeaf } = visibleBtwBranchSlice(
++			branch,
++			cfgDisplayCollapseCompacted.get(this.ctx.settings),
++		);
+ 		const onBranch = new Set<string>();
+-		// Message blocks in transcript order with when their message was created.
+ 		const anchors: { at: number; block: TranscriptBlock }[] = [];
+-		for (const entry of this.#sessionManager.getBranch()) {
++		for (let i = startIndex; i < branch.length; i++) {
++			const entry = branch[i];
+ 			onBranch.add(entry.id);
+ 			if (entry.type !== "message") continue;
+ 			const block = this.ctx.transcriptBlocks.get(entry.message);
+@@ -1014,17 +1067,28 @@
+ 		const notes = new Map<string, BtwNoteView>();
+ 		const inserts: { before: TranscriptBlock | undefined; at: number; note: BtwNoteView }[] = [];
+ 		for (const record of this.#historyRecords(store)) {
+-			if (record.leafId !== null && !onBranch.has(record.leafId)) continue;
++			const isActiveRunning = this.#activeRequest?.record.id === record.id && isRunning(record);
++			if (!isActiveRunning) {
++				if (record.leafId === null) {
++					if (!allowRootNullLeaf) continue;
++				} else if (!onBranch.has(record.leafId)) {
++					continue;
++				}
++			}
+ 			const existing = this.#notes.get(record.id);
+ 			const note = existing ?? this.#createNote(record, true);
+ 			if (existing) note.record.set(record);
+ 			notes.set(record.id, note);
+-			// Still in the transcript (a rebuild that kept it): it stays where it is.
+ 			if (note.block && shown.has(note.block)) continue;
+ 			const before = anchors.find(anchor => anchor.at > record.createdAt)?.block;
+ 			inserts.push({ before, at: record.createdAt, note });
+ 		}
+-		// Oldest first: notes before one anchor keep their order, each landing right before it.
++		for (const [id, note] of this.#notes) {
++			if (!notes.has(id) && note.block && shown.has(note.block)) {
++				this.ctx.shell.transcript.remove(note.block);
++				note.block = undefined;
++			}
++		}
+ 		inserts.sort((a, b) => a.at - b.at);
+ 		for (const { before, note } of inserts) this.#mountNote(note, before);
+ 		this.#notes = notes;

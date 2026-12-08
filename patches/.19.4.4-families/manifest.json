@@ -458,6 +458,18 @@
       ],
       "patch": ".19.4.4-families/0110-omp-mcp-mount-scope-isolation-v19.4.4.patch",
       "sha256": "678493be43488346930cd923f0bc95a14c9f3ff046f8b62672748b293e4fc9d6"
+    },
+    {
+      "id": "0111-omp-btw-collapsed-window-notes",
+      "root": "AGENT",
+      "capabilities": [
+        "0111"
+      ],
+      "paths": [
+        "pi-coding-agent/src/modes/controllers/btw-controller.ts"
+      ],
+      "patch": ".19.4.4-families/0111-omp-btw-collapsed-window-notes-v19.4.4.patch",
+      "sha256": "cb99832f89043e4bf74410ebe3a47564c3b793490bafb671e171bb8adda92d49"
     }
   ],
   "upstream_adoptions": [
@@ -546,5 +558,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "cedd311e99fb835d4837c785df9dc2a753de4ff55a0850000fe2b011251847ba"
+  "candidate_tree_sha256": "c5f210b97da974477855730cff23f0f89456925bbed04406166a2a337dc403b1"
 }
