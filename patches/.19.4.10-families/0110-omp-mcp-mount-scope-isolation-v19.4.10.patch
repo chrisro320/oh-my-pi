@@ -39,7 +39,7 @@
  }
  
  /** Process-global MCP manager accessors a subagent worker installs in place of its own (empty) slot. */
-@@ -1382,7 +1380,17 @@
+@@ -1413,7 +1411,17 @@
  				if (scopes.delete(scope)) grants.push({ server, tool, entry: id, issuer: this.#owner });
  			}
  		}
@@ -58,7 +58,7 @@
  		return grants;
  	}
  
-@@ -1506,9 +1514,11 @@
+@@ -1537,9 +1545,11 @@
  	}
  
  	getTools(scope: MCPToolScope = OWNER_TOOL_SCOPE): CustomTool<TSchema, MCPToolDetails>[] {
@@ -72,7 +72,7 @@
  			return entry === undefined || entry.scopes.has(scope);
  		});
  	}
-@@ -1746,16 +1756,21 @@
+@@ -1777,16 +1787,21 @@
  			this.#pendingConnections.has(name)
  		);
  	}
@@ -97,7 +97,7 @@
  		const connection = this.#connections.get(name);
  		const detail: MCPServerDetail = {
  			...this.#summarize(name),
-@@ -1793,20 +1808,28 @@
+@@ -1824,20 +1839,28 @@
  		options: MCPMountOptions = {},
  	): Promise<MCPServerSummary> {
  		const { replace = false, signal } = options;
@@ -116,12 +116,13 @@
  		signal?.throwIfAborted();
 -		// The lookup awaited: a discovery or another mount may have claimed the name since.
 -		this.#assertMountable(name, activate, replace);
+-
+-		const mount: MountedServer = { config: resolved };
+-		const replacing = this.#mounts.has(name);
 +		const attachedAfter = await this.#attachExistingMount(name, activate, replace, callerScope, signal);
 +		if (attachedAfter) return attachedAfter;
 +		this.#assertMountable(name, activate, replace, callerScope);
- 
--		const mount: MountedServer = { config: resolved };
--		const replacing = this.#mounts.has(name);
++
 +		const existingMount = this.#mounts.get(name);
 +		const mount: MountedServer = {
 +			config: resolved,
@@ -131,7 +132,7 @@
  		this.#mounts.set(name, mount);
  		let dropping: Promise<void> | undefined;
  		const drop = (): Promise<void> => {
-@@ -1831,21 +1854,29 @@
+@@ -1862,21 +1885,29 @@
  		return this.#summarize(name);
  	}
  
@@ -167,7 +168,7 @@
  		const mount = this.#mounts.get(name);
  		if (mount && !this.#serverConfigs.has(name)) this.#serverConfigs.set(name, mount.config);
  		const connection = await this.reconnectServer(name, { manual: true });
-@@ -1857,9 +1888,33 @@
+@@ -1888,9 +1919,33 @@
  		return this.#summarize(name);
  	}
  
@@ -204,7 +205,7 @@
  			if (!replace) throw new Error(`"${name}" is already mounted; replace it to swap its config`);
  			return;
  		}
-@@ -2618,9 +2673,10 @@
+@@ -2689,9 +2744,10 @@
  	 * shifts with late connects and reconnects; sorting keeps the rendered
  	 * "## MCP Server Instructions" section byte-stable so the provider prompt cache survives.
  	 */
@@ -267,7 +268,7 @@
  			await session.syncMCPTools?.();
 --- a/src/sdk.ts
 +++ b/src/sdk.ts
-@@ -4604,7 +4604,7 @@
+@@ -4735,7 +4735,7 @@
  		let hostMcpServerInstructions: (() => Map<string, string> | undefined) | undefined;
  		/** Live server instructions from the session's own manager and any host source, sorted by server name. */
  		const readMcpServerInstructions = (): Map<string, string> | undefined => {
@@ -276,7 +277,7 @@
  			const hosted = hostMcpServerInstructions?.();
  			if (!hosted || hosted.size === 0) return own;
  			if (!own || own.size === 0) return hosted;
-@@ -5852,7 +5852,7 @@
+@@ -6005,7 +6005,7 @@
  			reconcileBrowserMcpFilter: mcpManager
  				? async enabled => {
  						await mcpManager.reconcileBrowserFilter(enabled);

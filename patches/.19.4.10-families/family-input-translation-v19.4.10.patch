@@ -1,6 +1,6 @@
 --- a/pi-agent-core/dist/types/compaction/compaction.d.ts
 +++ b/pi-agent-core/dist/types/compaction/compaction.d.ts
-@@ -309,6 +309,14 @@
+@@ -317,6 +317,14 @@
       * the caller owns retries for the whole compaction attempt.
       */
      oneshotRetry?: OneshotRetryOptions | false;
@@ -44,7 +44,7 @@
  function refreshToolChoiceForActiveTools(
 --- a/pi-agent-core/src/compaction/compaction.ts
 +++ b/pi-agent-core/src/compaction/compaction.ts
-@@ -832,6 +832,14 @@
+@@ -836,6 +836,14 @@
  	 * the caller owns retries for the whole compaction attempt.
  	 */
  	oneshotRetry?: OneshotRetryOptions | false;
@@ -59,7 +59,7 @@
  }
  
  /**
-@@ -1013,6 +1021,12 @@
+@@ -1017,6 +1025,12 @@
  		const carriedTokens = escapedSummary ? tokenizer.countTokens(escapedSummary, "strict") : 0;
  		const budgetTokens = Math.max(1, inputBudget - carriedTokens);
  		const { text, budget, end } = nextWindow(budgetTokens);
@@ -72,7 +72,7 @@
  		try {
  			carriedSummary = await summarizeConversationWindow(
  				budget.fits ? text : clampConversationToBudget(text, budgetTokens, budget.tokens),
-@@ -1908,6 +1922,7 @@
+@@ -1932,6 +1946,7 @@
  		fetch: options?.fetch,
  		onPayload: options?.onPayload,
  		completeImpl: options?.completeImpl,
@@ -93,7 +93,7 @@
  		case "developer":
 --- a/pi-ai/dist/types/types.d.ts
 +++ b/pi-ai/dist/types/types.d.ts
-@@ -1115,6 +1115,14 @@
+@@ -1164,6 +1164,14 @@
          from: string;
          body: string;
      };
@@ -110,7 +110,7 @@
      /** True when injected mid-turn as a steer; consumed by the agent's pre-LLM transform to wrap it for emphasis. Never rendered. */
 --- a/pi-ai/src/types.ts
 +++ b/pi-ai/src/types.ts
-@@ -1384,6 +1384,14 @@
+@@ -1434,6 +1434,14 @@
  	richText?: readonly RichTextPart[];
  	/** Original sender and body of a parent-agent IRC steer, for transcript presentation only. */
  	parentIrc?: { from: string; body: string };
@@ -155,7 +155,7 @@
  type RunnerEmitResult<TEvent extends RunnerEmitEvent> = TEvent extends {
      type: "session_before_switch";
  } ? SessionBeforeSwitchResult | undefined : TEvent extends {
-@@ -498,6 +498,15 @@
+@@ -500,6 +500,15 @@
              extensionPath: string;
          }>;
      }>;
@@ -173,7 +173,7 @@
      emitContext(messages: AgentMessage[], signal?: AbortSignal): Promise<AgentMessage[]>;
 --- a/pi-coding-agent/dist/types/extensibility/extensions/types.d.ts
 +++ b/pi-coding-agent/dist/types/extensibility/extensions/types.d.ts
-@@ -1176,6 +1176,39 @@
+@@ -1300,6 +1300,39 @@
      images?: ImageContent[];
      source: "interactive" | "rpc" | "extension";
  }
@@ -213,7 +213,7 @@
  /**
   * A tool call is waiting for approval. `prompt` is the approval dialog's own text and choices, so an
   * extension can relay it elsewhere (another device, a chat) and answer with `ctx.resolveToolApproval(event.approvalId, answer)`.
-@@ -1423,7 +1456,7 @@
+@@ -1547,7 +1580,7 @@
      input: TInput;
  };
  /** Union of all event types */
@@ -222,7 +222,7 @@
  export interface ContextEventResult {
      messages?: AgentMessage[];
  }
-@@ -1573,6 +1606,12 @@
+@@ -1697,6 +1730,12 @@
      zod: typeof zod;
      /** Injected pi-coding-agent exports for accessing SDK utilities */
      pi: typeof PiCodingAgent;
@@ -235,7 +235,7 @@
      on(event: "resources_discover", handler: ExtensionHandler<ResourcesDiscoverEvent, ResourcesDiscoverResult>): void;
      on(event: "session_start", handler: ExtensionHandler<SessionStartEvent>): void;
      on(event: "session_before_switch", handler: ExtensionHandler<SessionBeforeSwitchEvent, SessionBeforeSwitchResult>): void;
-@@ -1616,6 +1655,7 @@
+@@ -1740,6 +1779,7 @@
      on(event: "goal_updated", handler: ExtensionHandler<GoalUpdatedEvent>): void;
      on(event: "credential_disabled", handler: ExtensionHandler<CredentialDisabledEvent>): void;
      on(event: "input", handler: ExtensionHandler<InputEvent, InputEventResult>): void;
@@ -243,7 +243,7 @@
      on(event: "tool_approval_requested", handler: ExtensionHandler<ToolApprovalRequestedEvent>): void;
      on(event: "tool_approval_resolved", handler: ExtensionHandler<ToolApprovalResolvedEvent>): void;
      on(event: "plan_review_requested", handler: ExtensionHandler<PlanReviewRequestedEvent>): void;
-@@ -1803,6 +1843,15 @@
+@@ -1927,6 +1967,15 @@
      sendUserMessage(content: string | (TextContent | ImageContent)[], options?: SendUserMessageOptions): Promise<void>;
      /** Append a custom entry to the session for state persistence (not sent to LLM). */
      appendEntry<T = unknown>(customType: string, data?: T): void;
@@ -259,7 +259,7 @@
      /** Execute a shell command. */
      exec(command: string, args: string[], options?: ExecOptions): Promise<ExecResult>;
      /** Get the list of currently active tool names. */
-@@ -2032,6 +2081,14 @@
+@@ -2158,6 +2207,14 @@
   *  batch while streaming, except that it ends a running interruptible `wait`; idle still starts a turn. */
  export type SendUserMessageHandler = (content: string | (TextContent | ImageContent)[], options?: SendUserMessageOptions) => Promise<void>;
  export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
@@ -274,7 +274,7 @@
  export type GetActiveToolsHandler = () => string[];
  export type GetAllToolsHandler = () => ToolInfo[];
  export type GetCommandsHandler = () => SlashCommandInfo[];
-@@ -2062,6 +2119,7 @@
+@@ -2188,6 +2245,7 @@
      sendMessage: SendMessageHandler;
      sendUserMessage: SendUserMessageHandler;
      appendEntry: AppendEntryHandler;
@@ -284,7 +284,7 @@
      getAllTools: GetAllToolsHandler;
 --- a/pi-coding-agent/dist/types/main.d.ts
 +++ b/pi-coding-agent/dist/types/main.d.ts
-@@ -25,7 +25,7 @@
+@@ -27,7 +27,7 @@
      message: string;
  }
  export declare function buildModelScopeNotification(scopedModelsForDisplay: readonly Pick<ScopedModel, "model" | "thinkingLevel" | "explicitThinkingLevel">[], suppressed: boolean): InteractiveModeNotify | null;
@@ -295,7 +295,7 @@
      setToolUIContext: (uiContext: ExtensionUIContext, hasUI: boolean) => void;
 --- a/pi-coding-agent/dist/types/modes/interactive-mode.d.ts
 +++ b/pi-coding-agent/dist/types/modes/interactive-mode.d.ts
-@@ -42,7 +42,7 @@
+@@ -41,7 +41,7 @@
  import { EventController } from "./controllers/event-controller.js";
  import type { LoopConditionConfig, LoopLimitRuntime } from "./view-model/status-line/loop.js";
  import { OAuthManualInputManager } from "./oauth-manual-input.js";
@@ -304,7 +304,7 @@
  import type { ConversationPosition } from "./utils/conversation-position.js";
  import { type ToolActivityMode } from "./settings.js";
  import { type Accessor, type JSXNode, type KeyEvent } from "@oh-my-pi/pi-tui";
-@@ -108,7 +108,7 @@
+@@ -107,7 +107,7 @@
      planModePlanFilePath: string | undefined;
      loopModeEnabled: boolean;
      loopModePaused: boolean;
@@ -313,7 +313,7 @@
      loopLimit: LoopLimitRuntime | undefined;
      loopCondition: LoopConditionConfig | undefined;
      readonly sessionModes: ExtensionSessionModes;
-@@ -121,6 +121,7 @@
+@@ -120,6 +120,7 @@
      noteDisplayableThinkingContent(message: AgentMessage): boolean;
      /** Hidden by setting, or while thinking is off and no displayable thinking was observed (some providers send it unadvertised). */
      get effectiveHideThinkingBlock(): boolean;
@@ -321,7 +321,7 @@
      get proseOnlyThinking(): boolean;
      set proseOnlyThinking(on: boolean);
      get expandThinkingBlocks(): boolean;
-@@ -220,7 +221,7 @@
+@@ -218,7 +219,7 @@
      cancelGoalContinuation(): void;
      disableGoalMode(message?: string): void;
      disableLoopMode(message?: string): void;
@@ -330,7 +330,7 @@
      /** Arm the next auto-resubmit for a submission that never reached {@link getUserInput} (inline `/skill:`). */
      armLoopAutoSubmit(): void;
      /** Pause without exiting: the next submitted prompt becomes the loop prompt and resumes iteration. */
-@@ -249,6 +250,8 @@
+@@ -247,6 +248,8 @@
      startPendingSubmission(input: {
          text: string;
          richText?: readonly RichTextPart[];
@@ -339,7 +339,7 @@
          images?: ImageContent[];
          imageLinks?: (string | undefined)[];
          customType?: string;
-@@ -431,6 +434,8 @@
+@@ -432,6 +435,8 @@
      queueCompactionMessage(text: string, mode: "steer" | "followUp", images?: ImageContent[], options?: {
          preserveDraft?: boolean;
          richText?: readonly RichTextPart[];
@@ -350,13 +350,13 @@
          willRetry?: boolean;
 --- a/pi-coding-agent/dist/types/modes/types.d.ts
 +++ b/pi-coding-agent/dist/types/modes/types.d.ts
-@@ -21,7 +21,7 @@
- import type { PlanApprovalDetails } from "../plan-mode/approved-plan.js";
+@@ -22,7 +22,7 @@
  import type { AgentSession } from "../session/agent-session.js";
+ import type { RequestTrace } from "../session/request-trace.js";
  import type { AgentViewSession } from "../session/agent-session-handle.js";
 -import type { DroppedPrompt, PromptFollowUp } from "../session/agent-session-types.js";
 +import type { DroppedPrompt, PromptFollowUp, RestoredQueuedMessage } from "../session/agent-session-types.js";
- import type { CompactMode } from "../session/compact-modes.js";
+ import type { CompactMode, ShakeMode } from "../session/compaction.js";
  import type { ToolActivityMode } from "./settings.js";
  import type { ForeignSessionSource } from "../session/foreign-session-store.js";
 @@ -65,6 +65,10 @@
@@ -390,7 +390,7 @@
  /** A dialog that hands typing to the composer: registered by the ExtensionUiController approval, form and ask presenters, read by InputController's image and HTML paste routing. */
  export interface ComposerOwner {
      /** The dialog's root node. */
-@@ -603,7 +613,7 @@
+@@ -618,7 +628,7 @@
      goalModePaused: boolean;
      loopModeEnabled: boolean;
      loopModePaused: boolean;
@@ -399,7 +399,7 @@
      loopLimit?: LoopLimitRuntime;
      loopCondition?: LoopConditionConfig;
      planModePlanFilePath?: string;
-@@ -794,9 +804,14 @@
+@@ -809,9 +819,14 @@
      showNewVersionNotification(newVersion: string): void;
      clearEditor(): void;
      updatePendingMessagesDisplay(): void;
@@ -414,7 +414,7 @@
      }): void;
      flushCompactionQueue(options?: {
          willRetry?: boolean;
-@@ -836,6 +851,8 @@
+@@ -851,6 +866,8 @@
      startPendingSubmission(input: {
          text: string;
          richText?: readonly RichTextPart[];
@@ -423,7 +423,7 @@
          images?: ImageContent[];
          imageLinks?: (string | undefined)[];
          customType?: string;
-@@ -1096,7 +1113,7 @@
+@@ -1111,7 +1128,7 @@
      /** True while `/guided-goal` is interviewing the user and no goal record exists yet. */
      isGuidedGoalInterviewActive(): boolean;
      handleLoopCommand(args?: string): Promise<string | undefined>;
@@ -434,7 +434,7 @@
      cancelGoalContinuation(): void;
 --- a/pi-coding-agent/dist/types/modes/utils/ui-helpers.d.ts
 +++ b/pi-coding-agent/dist/types/modes/utils/ui-helpers.d.ts
-@@ -91,6 +91,8 @@
+@@ -92,6 +92,8 @@
      queueCompactionMessage(text: string, mode: "steer" | "followUp", images?: ImageContent[], options?: {
          preserveDraft?: boolean;
          richText?: readonly RichTextPart[];
@@ -445,7 +445,7 @@
      flushCompactionQueue(options?: {
 --- a/pi-coding-agent/dist/types/session/agent-session-types.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session-types.d.ts
-@@ -452,6 +452,12 @@
+@@ -472,6 +472,12 @@
      submittedAt?: number;
      /** Whether to expand file-based prompt templates (default: true). */
      expandPromptTemplates?: boolean;
@@ -458,7 +458,7 @@
      /**
       * Whether a leading `/` may run an extension or custom TypeScript command
       * locally instead of prompting the agent (default: true). Headless task
-@@ -521,6 +527,8 @@
+@@ -541,6 +547,8 @@
      richText?: readonly RichTextPart[];
      /** The prompt exactly as typed, before template/command expansion. */
      text: string;
@@ -467,7 +467,7 @@
      /** Image attachments submitted with the prompt. */
      images?: ImageContent[];
      /** Why the session refused it (e.g. the cost cap), for hosts to show beside the restored text; absent for an abort. */
-@@ -542,6 +550,8 @@
+@@ -562,6 +570,8 @@
      synthetic?: boolean;
      /** Whether to expand file-based prompt templates (default: true). */
      expandPromptTemplates?: boolean;
@@ -476,7 +476,7 @@
      /** Explicit billing/initiator attribution. */
      attribution?: MessageAttribution;
      /** Called synchronously with the messages pushed onto the follow-up queue. See {@link PromptOptions.onPromptQueued}. */
-@@ -551,6 +561,10 @@
+@@ -571,6 +581,10 @@
  export interface SteerOptions {
      /** Structured prompt brought back to the editor on dequeue. */
      richText?: readonly RichTextPart[];
@@ -487,7 +487,7 @@
      /** Explicit billing/initiator attribution. */
      attribution?: MessageAttribution;
      /** Called synchronously with the messages pushed onto the steering queue. See {@link PromptOptions.onPromptQueued}. */
-@@ -560,6 +574,10 @@
+@@ -580,6 +594,10 @@
  export interface SendUserMessageOptions {
      /** Queue behavior; omitted starts a turn when idle and steers while streaming. */
      deliverAs?: "steer" | "followUp" | "aside";
@@ -498,7 +498,7 @@
      /** Explicit billing/initiator attribution. */
      attribution?: MessageAttribution;
  }
-@@ -646,8 +664,11 @@
+@@ -668,8 +686,11 @@
  }
  /** Queued user content restored to the editor. */
  export type RestoredQueuedMessage = {
@@ -512,7 +512,7 @@
  /** Queue labels for legacy RPC consumers and exact documents for the editor and dock. */
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
-@@ -561,6 +561,22 @@
+@@ -608,6 +608,22 @@
       * rollback and the transitions they started.
       */
      waitForSessionTransition(): Promise<void>;
@@ -535,7 +535,7 @@
      /** Register cleanup that runs when this AgentSession adopts a different session ID. */
      registerSessionChangeCallback(callback: () => void): () => void;
      subscribeCommandMetadataChanged(listener: CommandMetadataChangedListener): () => void;
-@@ -1211,12 +1227,11 @@
+@@ -1279,12 +1295,11 @@
      getQueuedMessages(): QueueSnapshot;
      /**
       * Remove the first matching user message and its hidden companions from one queue.
@@ -729,7 +729,7 @@
  	}
 --- a/pi-coding-agent/src/extensibility/extensions/runner.ts
 +++ b/pi-coding-agent/src/extensibility/extensions/runner.ts
-@@ -107,6 +107,8 @@
+@@ -110,6 +110,8 @@
  	LinkActivateEvent,
  	McpNotificationEvent,
  	MessageRenderer,
@@ -738,7 +738,7 @@
  	RegisteredCommand,
  	RegisteredTool,
  	ResourcesDiscoverEvent,
-@@ -502,6 +504,7 @@
+@@ -505,6 +507,7 @@
  	| BeforeAgentStartEvent
  	| ResourcesDiscoverEvent
  	| InputEvent
@@ -746,7 +746,7 @@
  >;
  
  type SessionBeforeEvent = Extract<
-@@ -1030,6 +1033,7 @@
+@@ -1037,6 +1040,7 @@
  		this.runtime.sendMessage = actions.sendMessage;
  		this.runtime.sendUserMessage = actions.sendUserMessage;
  		this.runtime.appendEntry = actions.appendEntry;
@@ -754,7 +754,7 @@
  		this.runtime.getActiveTools = actions.getActiveTools;
  		this.runtime.getAllTools = actions.getAllTools;
  		this.runtime.setActiveTools = async toolNames => {
-@@ -2870,6 +2874,53 @@
+@@ -2915,6 +2919,53 @@
  		return { skillPaths, promptPaths, themePaths };
  	}
  
@@ -810,7 +810,7 @@
  		text: string,
 --- a/pi-coding-agent/src/extensibility/extensions/types.ts
 +++ b/pi-coding-agent/src/extensibility/extensions/types.ts
-@@ -1543,6 +1543,38 @@
+@@ -1680,6 +1680,38 @@
  	source: "interactive" | "rpc" | "extension";
  }
  
@@ -849,7 +849,7 @@
  // ============================================================================
  // Tool Events
  // ============================================================================
-@@ -1842,6 +1874,7 @@
+@@ -1979,6 +2011,7 @@
  	| UserBashEvent
  	| UserPythonEvent
  	| InputEvent
@@ -857,7 +857,7 @@
  	| ToolCallEvent
  	| ToolResultEvent
  	| ToolApprovalRequestedEvent
-@@ -2055,6 +2088,14 @@
+@@ -2192,6 +2225,14 @@
  	/** Injected pi-coding-agent exports for accessing SDK utilities */
  	pi: typeof PiCodingAgent;
  
@@ -872,7 +872,7 @@
  	// =========================================================================
  	// Event Subscription
  	// =========================================================================
-@@ -2126,6 +2167,10 @@
+@@ -2263,6 +2304,10 @@
  	on(event: "goal_updated", handler: ExtensionHandler<GoalUpdatedEvent>): void;
  	on(event: "credential_disabled", handler: ExtensionHandler<CredentialDisabledEvent>): void;
  	on(event: "input", handler: ExtensionHandler<InputEvent, InputEventResult>): void;
@@ -883,7 +883,7 @@
  	on(event: "tool_approval_requested", handler: ExtensionHandler<ToolApprovalRequestedEvent>): void;
  	on(event: "tool_approval_resolved", handler: ExtensionHandler<ToolApprovalResolvedEvent>): void;
  	on(event: "plan_review_requested", handler: ExtensionHandler<PlanReviewRequestedEvent>): void;
-@@ -2356,6 +2401,18 @@
+@@ -2493,6 +2538,18 @@
  	/** Append a custom entry to the session for state persistence (not sent to LLM). */
  	appendEntry<T = unknown>(customType: string, data?: T): void;
  
@@ -902,7 +902,7 @@
  	/** Execute a shell command. */
  	exec(command: string, args: string[], options?: ExecOptions): Promise<ExecResult>;
  
-@@ -2626,6 +2683,16 @@
+@@ -2765,6 +2822,16 @@
  
  export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
  
@@ -919,7 +919,7 @@
  export type GetActiveToolsHandler = () => string[];
  
  export type GetAllToolsHandler = () => ToolInfo[];
-@@ -2662,6 +2729,7 @@
+@@ -2801,6 +2868,7 @@
  	sendMessage: SendMessageHandler;
  	sendUserMessage: SendUserMessageHandler;
  	appendEntry: AppendEntryHandler;
@@ -929,7 +929,7 @@
  	getAllTools: GetAllToolsHandler;
 --- a/pi-coding-agent/src/main.ts
 +++ b/pi-coding-agent/src/main.ts
-@@ -136,6 +136,8 @@
+@@ -138,6 +138,8 @@
  import { ForkSourceNotFoundError, SessionManager, SessionMoveRefusedError } from "./session/session-manager";
  import { sessionDirForCwd } from "./session/session-paths";
  import { forkIfMovedAway } from "./session/session-transfer";
@@ -938,7 +938,7 @@
  import { shouldShowStartupSplash } from "./startup-splash";
  import { startParentWatchdog } from "./subprocess/parent-watchdog";
  import {
-@@ -421,6 +423,12 @@
+@@ -422,6 +424,12 @@
  		| "markPendingSubmissionStarted"
  		| "finishPendingSubmission"
  		| "showError"
@@ -951,7 +951,7 @@
  		| "checkShutdownRequested"
  		| "skillCommands"
  		| "renderOptimisticSkillMessage"
-@@ -461,7 +469,7 @@
+@@ -462,7 +470,7 @@
  		} else if (input.resume) {
  			// No queue intent: a continue shortcut interrupts a running turn instead.
  			await session.resume();
@@ -960,7 +960,7 @@
  			// Otherwise the model receives a literal `/skill:` token.
  			await invokeSkillCommandFromText(skillHost, input.text, streamingBehavior, {
  				...(input.richText && { richText: input.richText }),
-@@ -472,6 +480,7 @@
+@@ -473,6 +481,7 @@
  				followUps: input.followUps,
  			});
  		} else {
@@ -968,7 +968,7 @@
  			let forwarded = false;
  			try {
  				forwarded = await session.prompt(input.text, {
-@@ -480,12 +489,53 @@
+@@ -481,12 +490,53 @@
  					images: input.images,
  					streamingBehavior,
  					followUps: input.followUps,
@@ -1026,7 +1026,7 @@
  		mode.showError(unknownErrorMessage(error));
 --- a/pi-coding-agent/src/modes/acp/acp-agent.ts
 +++ b/pi-coding-agent/src/modes/acp/acp-agent.ts
-@@ -3324,6 +3324,8 @@
+@@ -3458,6 +3458,8 @@
  				appendEntry: (customType, data) => {
  					record.session.sessionManager.appendCustomEntry(customType, data);
  				},
@@ -1037,7 +1037,7 @@
  				},
 --- a/pi-coding-agent/src/modes/controllers/extension-ui-controller.ts
 +++ b/pi-coding-agent/src/modes/controllers/extension-ui-controller.ts
-@@ -381,6 +381,8 @@
+@@ -385,6 +385,8 @@
  			appendEntry: (customType, data) => {
  				sessionManager.appendCustomEntry(customType, data);
  			},
@@ -1048,7 +1048,7 @@
  			},
 --- a/pi-coding-agent/src/modes/controllers/input-controller.ts
 +++ b/pi-coding-agent/src/modes/controllers/input-controller.ts
-@@ -9,6 +9,7 @@
+@@ -10,6 +10,7 @@
  import { flattenRichText, type RichText, type RichTextAtom, type RichTextPart } from "@oh-my-pi/pi-wire";
  import {
  	compactImageAtoms,
@@ -1056,7 +1056,7 @@
  	decodeRichTextJson,
  	encodeRichTextClipboard,
  	legacyTextToRichText,
-@@ -31,6 +32,7 @@
+@@ -32,6 +33,7 @@
  import { formatModelRoleAlias, roleCandidatePool } from "../../config/model-roles";
  import { cfgCycleOrder } from "../../config/model-settings";
  import { isSettingsInitialized, settings } from "../../config/settings";
@@ -1064,7 +1064,7 @@
  import { parseFileSlashInvocation, renderFileSlashCommand } from "../../extensibility/slash-commands";
  import { InternalUrlRouter, resolveLocalRoot } from "../../internal-urls";
  import { agentMesh } from "../../irc/mesh";
-@@ -44,7 +46,7 @@
+@@ -45,7 +47,7 @@
  	executeViewedBuiltinSlashCommand,
  	lookupBuiltinSlashCommand,
  } from "../../slash-commands/builtin-registry";
@@ -1073,7 +1073,7 @@
  import { parseSlashCommand } from "../../slash-commands/helpers/parse";
  import { resolveSubagentCommand } from "../../slash-commands/subagent-commands";
  import { parseConfiguredThinkingLevel } from "../../thinking/levels";
-@@ -278,6 +280,21 @@
+@@ -296,6 +298,21 @@
  	return false;
  }
  
@@ -1095,7 +1095,7 @@
  export class InputController {
  	constructor(
  		private ctx: InteractiveModeContext,
-@@ -351,6 +368,8 @@
+@@ -369,6 +386,8 @@
  	#armedBareCommand: { text: string; sessionId: string } | undefined;
  	/** Image pastes not yet in the draft (clipboard reads, path loads); input meanwhile waits in {@link #heldInput}. */
  	#imagePastes = 0;
@@ -1104,7 +1104,7 @@
  	/** Cancels each image paste still in flight; Esc or Ctrl+C held behind one aborts them all. */
  	readonly #imagePasteAborts = new Set<AbortController>();
  	#secretPastes = 0;
-@@ -581,18 +600,27 @@
+@@ -633,18 +652,27 @@
  		richText: readonly RichTextPart[] | undefined,
  		images: ImageContent[] | undefined,
  		imageLinks: readonly (string | undefined)[] | undefined,
@@ -1135,7 +1135,7 @@
  			onError?.();
  		}
  	}
-@@ -1429,6 +1457,111 @@
+@@ -1514,6 +1542,111 @@
  		return { text, images, imageLinks, richText };
  	}
  
@@ -1247,7 +1247,7 @@
  	setupEditorSubmitHandler(): void {
  		const submit = async (raw: string, document: readonly RichTextPart[]) => {
  			const submittedText = raw;
-@@ -1447,6 +1580,9 @@
+@@ -1532,6 +1665,9 @@
  			this.#armedBareCommand = undefined;
  			const armedBareCommand =
  				armed && armed.sessionId === this.ctx.sessionManager.getSessionId() ? armed.text : undefined;
@@ -1257,7 +1257,7 @@
  			const hasPendingImages = Boolean(inputImages?.length);
  			// The user is at the keyboard: peers this instance is talking to get a fresh wake budget.
  			if (text || hasPendingImages || richText?.length) agentMesh()?.noteUserInput();
-@@ -1607,6 +1743,7 @@
+@@ -1690,6 +1826,7 @@
  			}
  			if (bareSlashCommand) text = bareSlashCommand.command;
  
@@ -1265,7 +1265,7 @@
  			// Handle built-in slash commands
  			if (text) {
  				this.#recordSlashCommandUsage(text);
-@@ -1626,6 +1763,7 @@
+@@ -1709,6 +1846,7 @@
  				}
  				// A returned string is the remaining prompt; history keeps the original
  				// slash command so Up Arrow recalls "/loop 10 fix bug", not "fix bug".
@@ -1273,16 +1273,16 @@
  				const remaining = this.#settleSlashCommand(text, slashResult, richText);
  				if (remaining === undefined) return;
  				if (remaining !== text) {
-@@ -1684,7 +1822,7 @@
+@@ -1767,7 +1905,7 @@
  				// Capture here too: this branch's own early returns below would
  				// otherwise skip the non-skill capture further down.
- 				if (this.ctx.loopModeEnabled) {
+ 				if (this.#capturesLoopPrompt()) {
 -					this.ctx.setLoopPrompt(text);
 +					this.ctx.setLoopPrompt({ text });
  				}
  				if (this.ctx.session.isCompacting) {
  					const images = inputImages && inputImages.length > 0 ? [...inputImages] : undefined;
-@@ -1743,23 +1881,50 @@
+@@ -1826,23 +1964,50 @@
  				}
  			}
  
@@ -1336,7 +1336,7 @@
  				this.#clearDraft(text, richText);
  				try {
  					await this.ctx.session.prompt(text, { images: inputImages, richText });
-@@ -1772,7 +1937,7 @@
+@@ -1855,7 +2020,7 @@
  			// If streaming, use prompt() with steer behavior
  			// This handles extension commands (execute immediately), prompt template expansion, and queueing
  			if (this.ctx.session.isStreaming) {
@@ -1345,7 +1345,7 @@
  				// Enter already cleared the editor synchronously. A later clear here
  				// can erase the tail of an unbracketed paste arriving after Enter.
  				const images = inputImages && inputImages.length > 0 ? [...inputImages] : undefined;
-@@ -1780,8 +1945,10 @@
+@@ -1863,8 +2028,10 @@
  				// (a user-role `message_start` event) leaves any draft the user has
  				// typed since queuing intact. Same protection as #783, applied to
  				// the streaming/queue path.
@@ -1358,18 +1358,26 @@
  				});
  				this.ctx.updatePendingMessagesDisplay();
  				return;
-@@ -1794,8 +1961,9 @@
+@@ -1876,9 +2043,16 @@
+ 			// reschedule timer and strand the waiter. Non-forward outcomes (local
  			// consume, rejection) park the loop at their own dispatch sites, so a
  			// failed body degrades to idle instead of looping errors.
- 			if (this.ctx.loopModeEnabled) {
+-			if (this.#capturesLoopPrompt()) {
 -				this.ctx.setLoopPrompt(text);
-+				this.ctx.setLoopPrompt({ text, richText: preparedDisplayText === undefined ? undefined : richText, displayText: preparedDisplayText, prepared: preparedInput });
++			const capturesLoopPrompt = this.#capturesLoopPrompt();
++			if (capturesLoopPrompt) {
++				this.ctx.setLoopPrompt({
++					text,
++					richText: preparedDisplayText === undefined ? undefined : richText,
++					displayText: preparedDisplayText,
++					prepared: preparedInput,
++				});
  			}
-+			const loopPrompt = this.ctx.loopModeEnabled ? this.ctx.loopPrompt : undefined;
++			const loopPrompt = capturesLoopPrompt ? this.ctx.loopPrompt : undefined;
  			// First, move any pending bash components to chat
  			this.ctx.flushPendingExecRuns();
  
-@@ -1809,8 +1977,16 @@
+@@ -1892,8 +2066,16 @@
  				// streaming-branch Enter (above) and keeps the message from throwing
  				// AgentBusyError on that race.
  				const submission = this.ctx.startPendingSubmission(
@@ -1388,7 +1396,7 @@
  				);
  				this.ctx.onInputCallback(submission);
  			} else {
-@@ -1823,13 +1999,16 @@
+@@ -1906,13 +2088,16 @@
  				// semantics instead of throwing AgentBusyError.
  				const images = inputImages && inputImages.length > 0 ? [...inputImages] : undefined;
  				const parkLoop = () => {
@@ -1406,7 +1414,7 @@
  					forwarded => {
  						if (!forwarded) parkLoop();
  					},
-@@ -1837,7 +2016,7 @@
+@@ -1920,7 +2105,7 @@
  				);
  				this.ctx.updatePendingMessagesDisplay();
  			}
@@ -1415,7 +1423,7 @@
  		};
  		// A queued `/compact` waits for Enter input taken before it to reach the session (skill
  		// expansion, `/queue`, mode commands), the same as for the follow-up key. The returned promise
-@@ -2269,7 +2448,10 @@
+@@ -2352,7 +2537,10 @@
  	}
  
  	handleDequeue(): void {
@@ -1427,7 +1435,7 @@
  		if (!popped) {
  			this.ctx.showStatus("No queued messages to restore");
  			return;
-@@ -2277,8 +2459,10 @@
+@@ -2360,8 +2548,10 @@
  		// Drop only the popped message's local-submission signature; the messages
  		// left in the queue keep theirs so their delivery echo is still recognized
  		// as local and does not blank the editor the dequeue just restored to.
@@ -1440,7 +1448,7 @@
  		this.ctx.showStatus("Restored last queued message to editor");
  	}
  
-@@ -2320,7 +2504,8 @@
+@@ -2403,7 +2593,8 @@
  			const last = compaction[compaction.length - 1];
  			this.ctx.compactionQueuedMessages = compaction.slice(0, -1);
  			return {
@@ -1450,7 +1458,7 @@
  				richText: last.richText,
  				images: last.images,
  				queue: last.mode === "steer" ? "steering" : "followUp",
-@@ -2583,6 +2768,13 @@
+@@ -2687,6 +2878,13 @@
  		// Detach before the first await: another Ctrl+Enter cannot submit the
  		// same draft, and later typing belongs to the next submission.
  		this.#clearDraft();
@@ -1464,7 +1472,7 @@
  		// The conversation this was sent in; a queued `/compact` must not land in another one.
  		const origin = conversationPosition(this.ctx.sessionManager);
  		// Until this submission reaches the session (`prompt()` admits it synchronously) or finishes
-@@ -2616,7 +2808,7 @@
+@@ -2720,7 +2918,7 @@
  			} finally {
  				hooksDone.resolve();
  			}
@@ -1473,7 +1481,7 @@
  		} finally {
  			admitted();
  		}
-@@ -2630,6 +2822,7 @@
+@@ -2734,6 +2932,7 @@
  		imageLinks: (string | undefined)[] | undefined,
  		origin: ConversationPosition,
  		admitted: () => void,
@@ -1481,7 +1489,7 @@
  	): Promise<void> {
  		// Ctrl+Enter detached the draft before the first await, so a side command
  		// has no editor state left to release; a render failure hands it back.
-@@ -2637,6 +2830,30 @@
+@@ -2741,6 +2940,30 @@
  			restore: () => restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks),
  		};
  
@@ -1512,7 +1520,7 @@
  		// Compaction first: while compacting, free text gets queued via
  		// `queueCompactionMessage`, and `/skill:*` rides the same queue so a
  		// skill typed during compaction is not lost or short-circuited through
-@@ -2649,21 +2866,27 @@
+@@ -2753,21 +2976,27 @@
  		this.releaseStaleYieldCompaction();
  		if (
  			(this.ctx.session.isCompacting || this.ctx.yieldCompaction) &&
@@ -1544,7 +1552,7 @@
  			try {
  				const input = { richText, images, imageLinks };
  				const slashResult = await executeBuiltinSlashCommand(text, {
-@@ -2687,12 +2910,12 @@
+@@ -2791,12 +3020,12 @@
  			}
  		}
  
@@ -1559,7 +1567,7 @@
  			return;
  		}
  
-@@ -2700,21 +2923,28 @@
+@@ -2804,21 +3033,28 @@
  		// queue rejection): restore both text AND pending images so an image-only
  		// or text+image draft can be retried, mirroring the main submit error path.
  		const restoreOnError = (error: unknown) => {
@@ -1592,7 +1600,7 @@
  				);
  			} catch (error) {
  				restoreOnError(error);
-@@ -2724,16 +2954,21 @@
+@@ -2828,16 +3064,21 @@
  		}
  
  		// Not streaming — just submit normally
@@ -1617,7 +1625,7 @@
  			);
  		} catch (error) {
  			restoreOnError(error);
-@@ -2757,10 +2992,14 @@
+@@ -2861,10 +3102,14 @@
  		this.ctx.yieldCompaction = undefined;
  		const allQueued = [
  			...steering,
@@ -1644,7 +1652,7 @@
  import { type AiuTotals, sessionAiu } from "../session/aiu-billing";
  import { formatScheduledStatus, scheduledStatusRefreshMs } from "../session/scheduled-prompts";
  import type { TranscriptEntryLike } from "../session/transcript/transcript-entry";
-@@ -291,6 +292,7 @@
+@@ -296,6 +297,7 @@
  	InteractiveModeContext,
  	InteractiveModeInitOptions,
  	InteractiveSelectorDialogOptions,
@@ -1652,7 +1660,7 @@
  	RenderInitialMessagesOptions,
  	RenderSessionContextOptions,
  	ResumeSessionOptions,
-@@ -736,9 +738,9 @@
+@@ -752,9 +754,9 @@
  type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks">;
  
  function recoveredPrompt(
@@ -1664,7 +1672,7 @@
  	if (!input.followUps?.length) return { richText, images: input.images ?? [], links: input.imageLinks };
  	const images = [...(input.images ?? [])];
  	const links = images.map((_, i) => input.imageLinks?.[i]);
-@@ -832,7 +834,7 @@
+@@ -849,7 +851,7 @@
  	planModePlanFilePath: string | undefined = undefined;
  	loopModeEnabled = false;
  	loopModePaused = false;
@@ -1673,7 +1681,7 @@
  	loopLimit: LoopLimitRuntime | undefined = undefined;
  	loopCondition: LoopConditionConfig | undefined = undefined;
  	/** Last state reported through `mode_changed`; starts inactive so a restored session's modes are reported too. */
-@@ -907,6 +909,9 @@
+@@ -924,6 +926,9 @@
  	set expandThinkingBlocks(on: boolean) {
  		this.#display.expandThinkingBlocks.set(on);
  	}
@@ -1683,23 +1691,16 @@
  	compactionQueuedMessages: CompactionQueuedMessage[] = [];
  	yieldCompaction: YieldCompaction | undefined = undefined;
  	compactionQueueOrigin: ConversationPosition | undefined = undefined;
-@@ -1554,8 +1559,12 @@
- 		this.hud.modelCycle.clear();
- 		this.#resetPendingCommandOutput();
- 		this.#syncDeferredCommandPreview();
--		// A session reset (not a view switch) hands the compaction queue back to the editor.
--		if (!options?.viewOnly) this.#inputController.restoreCompactionQueueToEditor();
-+		// A view switch leaves the main session, and the input queued for it, in place. A session reset
-+		// hands a queued `/compact` and the input in the compaction queue back to the editor.
-+		if (!options?.viewOnly) {
-+			this.#inputController.restoreCompactionQueueToEditor();
+@@ -1628,6 +1633,7 @@
+ 				this.#eventController.reconcileTerminalProgress();
+ 			}
+ 			this.#inputController.restoreCompactionQueueToEditor();
 +			this.deferredDraftSnapshots = [];
-+		}
+ 		}
  		this.streaming = undefined;
  		this.streamingMessage = undefined;
- 		this.lastAssistantUsage = undefined;
-@@ -2859,7 +2868,7 @@
- 		);
+@@ -2985,7 +2991,7 @@
+ 		return this.#isAutoSubmitBlocked() || this.#composerHasDraft();
  	}
  
 -	#submitLoopPromptWhenReady(prompt: string): void {
@@ -1707,7 +1708,7 @@
  		if (!this.loopModeEnabled || this.loopPrompt !== prompt || !this.onInputCallback) return;
  		if (isLoopDurationExpired(this.loopLimit)) {
  			this.disableLoopMode("Loop time limit reached. Loop mode disabled.");
-@@ -2869,11 +2878,11 @@
+@@ -2995,11 +3001,11 @@
  			this.#deferLoopAutoSubmit(() => this.#submitLoopPromptWhenReady(prompt));
  			return;
  		}
@@ -1721,7 +1722,7 @@
  		this.#pendingLoopIterations++;
  		try {
  			await this.#loopIteration(action, prompt);
-@@ -2883,7 +2892,7 @@
+@@ -3009,7 +3015,7 @@
  		}
  	}
  
@@ -1730,7 +1731,7 @@
  		if (!this.loopModeEnabled || this.loopPrompt !== prompt || !this.onInputCallback) return;
  		const defer = (): void => this.#deferLoopAutoSubmit(() => void this.#runLoopIteration(action, prompt));
  		// A reset must not run alongside vibe mode, including its in-flight entry.
-@@ -2915,7 +2924,7 @@
+@@ -3043,7 +3049,7 @@
  	}
  
  	/** Evaluate the `--while` / `--until` condition; false when it said stop or the loop changed meanwhile. */
@@ -1739,7 +1740,7 @@
  		const condition = this.loopCondition;
  		if (!condition) return true;
  
-@@ -2982,11 +2991,13 @@
+@@ -3110,11 +3116,13 @@
  		if (wasEnabled) this.showStatus(message);
  	}
  
@@ -1755,7 +1756,7 @@
  		this.loopModePaused = false;
  		this.#syncLoopModeStatus();
  	}
-@@ -3220,8 +3231,8 @@
+@@ -3354,8 +3362,8 @@
  					if (limit !== undefined || condition !== undefined) {
  						return invalid("Loop mode is already active; exit it before changing its bounds.");
  					}
@@ -1766,7 +1767,7 @@
  					}
  					if (!this.loopModePaused) return undefined;
  					// A paused loop resumes waiting: the next prompt becomes its body again.
-@@ -3232,7 +3243,7 @@
+@@ -3366,7 +3374,7 @@
  				}
  				return async () => {
  					this.#enableLoopMode(limit, condition, prompt !== undefined);
@@ -1775,7 +1776,7 @@
  				};
  			}
  		}
-@@ -3330,6 +3341,8 @@
+@@ -3468,6 +3476,8 @@
  		input: {
  			text: string;
  			richText?: readonly RichTextPart[];
@@ -1784,7 +1785,7 @@
  			images?: ImageContent[];
  			imageLinks?: (string | undefined)[];
  			customType?: string;
-@@ -3343,6 +3356,8 @@
+@@ -3481,6 +3491,8 @@
  			submittedAt: Date.now(),
  			text: input.text,
  			richText: input.richText,
@@ -1793,7 +1794,7 @@
  			images: input.images,
  			imageLinks: input.imageLinks,
  			customType: input.customType,
-@@ -3359,13 +3374,13 @@
+@@ -3497,13 +3509,13 @@
  		this.#pendingSubmittedInput = submission;
  		this.#pendingSubmissionPreservesDraft = options?.preserveDraft === true;
  		// Known `/skill:` text dispatches as a custom message with its own canonical row: no optimistic user row.
@@ -1810,7 +1811,7 @@
  				this.#pendingSubmissionDispose = this.#recordLocalSubmissionSignature(signature);
  			this.#replayOptimisticUserMessage(preview, display);
  		} else {
-@@ -3388,7 +3403,17 @@
+@@ -3526,7 +3538,17 @@
  		this.#working.setMessage(undefined);
  		if (submission.customType === "goal-continuation") this.#releaseGoalContinuationTurn();
  		this.clearWorking("turn");
@@ -1829,7 +1830,7 @@
  			// Keep anything typed or attached since Enter cleared the draft, after the recovered input.
  			const composer = this.composer;
  			const restored = recoveredPrompt(submission);
-@@ -3980,12 +4005,13 @@
+@@ -4121,12 +4143,13 @@
  		if (!this.optimisticUserMessageSignature) return;
  		const submission = this.#pendingSubmittedInput;
  		if (!submission || submission.cancelled || submission.customType) return;
@@ -1844,7 +1845,7 @@
  				attribution: "user",
  				timestamp: submission.submittedAt,
  			},
-@@ -6959,7 +6985,7 @@
+@@ -7213,7 +7236,7 @@
  		text: string,
  		mode: "steer" | "followUp",
  		images?: ImageContent[],
@@ -1855,7 +1856,7 @@
  	}
 --- a/pi-coding-agent/src/modes/interactive/messages.tsx
 +++ b/pi-coding-agent/src/modes/interactive/messages.tsx
-@@ -30,7 +30,7 @@
+@@ -34,7 +34,7 @@
  	type AsyncNotifyDetails,
  	type CustomMessage,
  } from "../../session/transcript/messages";
@@ -1864,7 +1865,7 @@
  import { extensionTheme, isCompactOutput, renderExtension } from "../../ui/extensions/render-output";
  import { CollabPrompt } from "../../ui/transcript/figures/collab";
  import { AdvisorMessage } from "../../ui/transcript/messages/advisor-message";
-@@ -303,7 +303,8 @@
+@@ -316,7 +316,8 @@
  	}
  	const images = imageContent(message.content);
  	const richText =
@@ -1876,7 +1877,7 @@
  	const reaction = signal<string | undefined>(undefined);
 --- a/pi-coding-agent/src/modes/runtime-init.ts
 +++ b/pi-coding-agent/src/modes/runtime-init.ts
-@@ -121,6 +121,8 @@
+@@ -122,6 +122,8 @@
  			appendEntry: (customType, data) => {
  				session.sessionManager.appendCustomEntry(customType, data);
  			},
@@ -1887,16 +1888,16 @@
  			},
 --- a/pi-coding-agent/src/modes/types.ts
 +++ b/pi-coding-agent/src/modes/types.ts
-@@ -39,7 +39,7 @@
- import type { PlanApprovalDetails } from "../plan-mode/approved-plan";
+@@ -40,7 +40,7 @@
  import type { AgentSession } from "../session/agent-session";
+ import type { RequestTrace } from "../session/request-trace";
  import type { AgentViewSession } from "../session/agent-session-handle";
 -import type { DroppedPrompt, PromptFollowUp } from "../session/agent-session-types";
 +import type { DroppedPrompt, PromptFollowUp, RestoredQueuedMessage } from "../session/agent-session-types";
- import type { CompactMode } from "../session/compact-modes";
+ import type { CompactMode, ShakeMode } from "../session/compaction";
  import type { ToolActivityMode } from "./settings";
  import type { ForeignSessionSource } from "../session/foreign-session-store";
-@@ -103,6 +103,10 @@
+@@ -104,6 +104,10 @@
  	richText?: readonly RichTextPart[];
  	mode: "steer" | "followUp";
  	images?: ImageContent[];
@@ -1907,7 +1908,7 @@
  };
  
  /**
-@@ -128,6 +132,10 @@
+@@ -129,6 +133,10 @@
  	images?: ImageContent[];
  	imageLinks?: (string | undefined)[];
  	customType?: string;
@@ -1918,7 +1919,7 @@
  	/** The `.`/`c` continue shortcut: dispatch through `session.resume()` instead of
  	 *  prompting with `text`, so no visible user turn is added. */
  	resume?: boolean;
-@@ -363,6 +371,9 @@
+@@ -368,6 +376,9 @@
  	| { readonly kind: "exec"; readonly run: ExecRun }
  	| { readonly kind: "message"; readonly message: AgentMessage };
  
@@ -1928,7 +1929,7 @@
  export interface InteractiveModeInitOptions {
  	suppressWelcomeIntro?: boolean;
  	clearInitialTerminalHistory?: boolean;
-@@ -666,7 +677,7 @@
+@@ -681,7 +692,7 @@
  	goalModePaused: boolean;
  	loopModeEnabled: boolean;
  	loopModePaused: boolean;
@@ -1937,7 +1938,7 @@
  	loopLimit?: LoopLimitRuntime;
  	loopCondition?: LoopConditionConfig;
  	planModePlanFilePath?: string;
-@@ -853,11 +864,14 @@
+@@ -868,11 +879,14 @@
  	showNewVersionNotification(newVersion: string): void;
  	clearEditor(): void;
  	updatePendingMessagesDisplay(): void;
@@ -1953,7 +1954,7 @@
  	): void;
  	flushCompactionQueue(options?: { willRetry?: boolean }): Promise<void>;
  	/** Start the compaction queued for the next yield, if any; it runs once the session is idle. */
-@@ -896,6 +910,8 @@
+@@ -911,6 +925,8 @@
  		input: {
  			text: string;
  			richText?: readonly RichTextPart[];
@@ -1962,7 +1963,7 @@
  			images?: ImageContent[];
  			imageLinks?: (string | undefined)[];
  			customType?: string;
-@@ -1192,7 +1208,7 @@
+@@ -1207,7 +1223,7 @@
  	/** True while `/guided-goal` is interviewing the user and no goal record exists yet. */
  	isGuidedGoalInterviewActive(): boolean;
  	handleLoopCommand(args?: string): Promise<string | undefined>;
@@ -1973,7 +1974,7 @@
  	cancelGoalContinuation(): void;
 --- a/pi-coding-agent/src/modes/utils/ui-helpers.ts
 +++ b/pi-coding-agent/src/modes/utils/ui-helpers.ts
-@@ -66,6 +66,7 @@
+@@ -67,6 +67,7 @@
  	AssistantView,
  	CompactionQueuedMessage,
  	InteractiveModeContext,
@@ -1981,7 +1982,7 @@
  	PendingTool,
  	RenderInitialMessagesOptions,
  	RenderSessionContextOptions,
-@@ -1122,7 +1123,7 @@
+@@ -1164,7 +1165,7 @@
  		if (!this.ctx.focusedAgentId) {
  			if (this.ctx.yieldCompaction) followUpMessages = [...followUp, this.ctx.yieldCompaction.text];
  			for (const entry of this.ctx.compactionQueuedMessages) {
@@ -1990,7 +1991,7 @@
  				if (entry.mode === "steer") (steeringMessages ??= [...steering]).push(richText);
  				else (followUpMessages ??= [...followUp]).push(richText);
  			}
-@@ -1133,6 +1134,7 @@
+@@ -1175,6 +1176,7 @@
  		const groups: QueuedMessageGroup[] = [
  			{ kind: "steering", messages: steeringMessages ?? steering },
  			{ kind: "follow-up", messages: followUpMessages ?? followUp },
@@ -1998,7 +1999,7 @@
  		];
  		queue.groups.set(groups.filter(group => group.messages.length > 0));
  	}
-@@ -1141,17 +1143,19 @@
+@@ -1183,17 +1185,19 @@
  		text: string,
  		mode: "steer" | "followUp",
  		images?: ImageContent[],
@@ -2021,7 +2022,7 @@
  		if (!options?.preserveDraft) this.ctx.composer.clearDraft({ recall: false });
  		this.ctx.updatePendingMessagesDisplay();
  		this.ctx.showStatus(
-@@ -1164,8 +1168,8 @@
+@@ -1206,8 +1210,8 @@
  	 * custom command) instead of starting a turn. The drain otherwise discards
  	 * prompt()'s result, and the next idle tick would resubmit a local action.
  	 */
@@ -2032,7 +2033,7 @@
  	}
  
  	/** Deliver one compaction-queued message; `onQueued` receives what it pushes onto the session queues. */
-@@ -1173,53 +1177,66 @@
+@@ -1215,53 +1219,66 @@
  		message: CompactionQueuedMessage,
  		onQueued: (queued: readonly AgentMessage[]) => void,
  	): Promise<void> {
@@ -2138,7 +2139,7 @@
  		);
  	}
  
-@@ -1312,7 +1329,7 @@
+@@ -1354,7 +1371,7 @@
  			let firstPromptIndex = -1;
  			for (let i = 0; i < queuedMessages.length; i++) {
  				const message = queuedMessages[i];
@@ -2147,7 +2148,7 @@
  					firstPromptIndex = i;
  					break;
  				}
-@@ -1387,7 +1404,7 @@
+@@ -1429,7 +1446,7 @@
  			// recordLocalSubmission and dispose manually in the catch. Skill prompts
  			// are rebuilt as user-attributed custom messages so queued `/skill:` text
  			// is not sent as a literal prompt after compaction.
@@ -2156,7 +2157,7 @@
  				const built = await buildSkillCommandPrompt(
  					this.ctx,
  					first.text,
-@@ -1411,13 +1428,15 @@
+@@ -1453,13 +1470,15 @@
  				const disposeFirstPrompt = this.ctx.recordLocalSubmission(
  					first.text,
  					first.images?.length ?? 0,
@@ -2188,7 +2189,7 @@
  			}
 --- a/pi-coding-agent/src/session/agent-session-types.ts
 +++ b/pi-coding-agent/src/session/agent-session-types.ts
-@@ -483,6 +483,13 @@
+@@ -504,6 +504,13 @@
  	submittedAt?: number;
  	/** Whether to expand file-based prompt templates (default: true). */
  	expandPromptTemplates?: boolean;
@@ -2202,7 +2203,7 @@
  	/**
  	 * Whether a leading `/` may run an extension or custom TypeScript command
  	 * locally instead of prompting the agent (default: true). Headless task
-@@ -553,6 +560,8 @@
+@@ -574,6 +581,8 @@
  	richText?: readonly RichTextPart[];
  	/** The prompt exactly as typed, before template/command expansion. */
  	text: string;
@@ -2211,7 +2212,7 @@
  	/** Image attachments submitted with the prompt. */
  	images?: ImageContent[];
  	/** Why the session refused it (e.g. the cost cap), for hosts to show beside the restored text; absent for an abort. */
-@@ -572,6 +581,8 @@
+@@ -593,6 +602,8 @@
  	synthetic?: boolean;
  	/** Whether to expand file-based prompt templates (default: true). */
  	expandPromptTemplates?: boolean;
@@ -2220,7 +2221,7 @@
  	/** Explicit billing/initiator attribution. */
  	attribution?: MessageAttribution;
  	/** Called synchronously with the messages pushed onto the follow-up queue. See {@link PromptOptions.onPromptQueued}. */
-@@ -582,6 +593,10 @@
+@@ -603,6 +614,10 @@
  export interface SteerOptions {
  	/** Structured prompt brought back to the editor on dequeue. */
  	richText?: readonly RichTextPart[];
@@ -2231,7 +2232,7 @@
  	/** Explicit billing/initiator attribution. */
  	attribution?: MessageAttribution;
  	/** Called synchronously with the messages pushed onto the steering queue. See {@link PromptOptions.onPromptQueued}. */
-@@ -592,6 +607,10 @@
+@@ -613,6 +628,10 @@
  export interface SendUserMessageOptions {
  	/** Queue behavior; omitted starts a turn when idle and steers while streaming. */
  	deliverAs?: "steer" | "followUp" | "aside";
@@ -2242,7 +2243,7 @@
  	/** Explicit billing/initiator attribution. */
  	attribution?: MessageAttribution;
  }
-@@ -687,7 +706,14 @@
+@@ -710,7 +729,14 @@
  }
  
  /** Queued user content restored to the editor. */
@@ -2260,7 +2261,7 @@
  export interface QueueSnapshot {
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -1249,16 +1249,16 @@
+@@ -1298,16 +1298,16 @@
  	/** Tail of the serialized {@link refreshSkillsAndCommands} chain. */
  	#skillsAndCommandsRefresh: Promise<void> = Promise.resolve();
  	/**
@@ -2285,7 +2286,7 @@
  	 */
  	readonly #queuedMessageRawText = new WeakMap<AgentMessage, string>();
  
-@@ -1597,6 +1597,20 @@
+@@ -1694,6 +1694,20 @@
  	/** Whether the open dialogs ended a prompt's computer turn, which goes on once they settle. */
  	#userWaitEndedTurn = false;
  	#inFlightEpoch = 0;
@@ -2306,7 +2307,7 @@
  	#abortInProgress = false;
  	/** Forced sends still unwinding, including while their pending agent_end is flushed. */
  	#forcedQueuedMessageDeliveryCount = 0;
-@@ -7272,6 +7286,78 @@
+@@ -7610,6 +7624,78 @@
  		}
  	}
  
@@ -2385,7 +2386,7 @@
  	#beginSessionTransition(): Disposable {
  		// Before anything awaits: a reload keeps the session id, so only the transition itself can supersede
  		// a pending idle check or an in-flight recap that belong to the transcript being replaced.
-@@ -7328,6 +7414,10 @@
+@@ -7666,6 +7752,10 @@
  		const turns = new Map(outerTurns);
  		turns.set(this, turn);
  		const disposedWhenRequested = this.#isDisposed;
@@ -2396,7 +2397,7 @@
  		const run = (async () => {
  			try {
  				await previous;
-@@ -7571,6 +7661,8 @@
+@@ -7916,6 +8006,8 @@
  		for (const dispose of this.#disposers.splice(0)) dispose();
  		if (this.#runActive) this.#closeRun();
  		this.#modelDiscoveryAbortController.abort();
@@ -2405,7 +2406,7 @@
  		this.#queuedMessageDrainBlocked = false;
  		this.#usagePreflightReadyForNextModelCall = false;
  		this.#detachUsageBeforeQueueDequeue?.();
-@@ -7820,6 +7912,9 @@
+@@ -8165,6 +8257,9 @@
  			logger.warn("Post-prompt tasks still draining at dispose deadline", { error: String(error) });
  		}
  		await this.#drainAutolearnCapture();
@@ -2415,7 +2416,7 @@
  		await this.#memory.transition;
  
  		const hindsightState = this.getHindsightSessionState();
-@@ -8046,6 +8141,7 @@
+@@ -8388,6 +8483,7 @@
  		const queued = this.#enterSessionTransition(() => this.resetSessionContext());
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
@@ -2423,7 +2424,7 @@
  		// Refuse while a response streams OR a foreground user bash/python
  		// execution is in flight: those complete via recordBashResult()/
  		// recordPythonResult(), which append directly to agent.state when not
-@@ -9964,10 +10060,11 @@
+@@ -10353,10 +10449,11 @@
  		text: string,
  		document: RichText | undefined,
  		user: boolean,
@@ -2437,7 +2438,7 @@
  		if (user) parts = expandUnwrappedPastes(parts);
  		if (
  			user &&
-@@ -9987,6 +10084,11 @@
+@@ -10376,6 +10473,11 @@
  			richText = bound.richText;
  			imageRefs = bound.imageRefs;
  		}
@@ -2449,7 +2450,7 @@
  		const display = richTextToPlainCopy(richText ?? parts);
  		return { richText, display, imageRefs, model: richText ? richTextToLlmText(richText, { obfuscator }) : display };
  	}
-@@ -10064,7 +10166,7 @@
+@@ -10453,7 +10555,7 @@
  			templated,
  			options?.synthetic || templated !== typedText ? undefined : options?.richText,
  			!options?.synthetic && options?.attribution !== "agent",
@@ -2458,7 +2459,7 @@
  		);
  		if (this.#promptGeneration !== preflightGeneration) {
  			this.#reportDroppedPrompt(typedText, options, followUps);
-@@ -10076,7 +10178,9 @@
+@@ -10465,7 +10567,9 @@
  		// Magic keywords (see modes/magic-keywords.ts): append hidden system notices after the
  		// user's message that steer this turn. User-authored prompts only — synthetic /
  		// agent-initiated turns never trigger them.
@@ -2469,7 +2470,7 @@
  
  		// A turn the agent started on its own (an IRC wake, a background delivery, a continuation)
  		// does not make a prompt that asked for a turn of its own busy: it takes the next turn.
-@@ -10115,6 +10219,7 @@
+@@ -10504,6 +10608,7 @@
  			const queued = await this.#queueUserMessage(expandedText, options?.images, streamingBehavior, {
  				timestamp: submittedAt,
  				attribution: promptAttribution,
@@ -2477,7 +2478,7 @@
  				prependMessages: prependNotices,
  				rawText: typedText,
  				onPromptQueued: options?.onPromptQueued,
-@@ -10189,6 +10294,7 @@
+@@ -10578,6 +10683,7 @@
  			const queued = await this.#queueUserMessage(expandedText, options?.images, streamingBehavior, {
  				timestamp: submittedAt,
  				attribution: promptAttribution,
@@ -2485,7 +2486,7 @@
  				prependMessages: prependNotices,
  				rawText: typedText,
  				preprocessed: { images: normalizedImages },
-@@ -10223,6 +10329,7 @@
+@@ -10612,6 +10718,7 @@
  					...(input.richText && { richText: input.richText }),
  					attribution: promptAttribution,
  					timestamp: submittedAt,
@@ -2493,7 +2494,7 @@
  				};
  
  		if (this.activeVoiceCall) markDuringLiveCall(message);
-@@ -11290,11 +11397,11 @@
+@@ -11701,11 +11808,11 @@
  	 * Queue a steering message to interrupt the agent mid-run.
  	 */
  	async steer(text: string, images?: ImageContent[], options?: SteerOptions): Promise<void> {
@@ -2507,7 +2508,7 @@
  		// Stamp before image preprocessing so a queued image steer measures from
  		// the operator's submission, not after the vision-model description.
  		const submittedAt = Date.now();
-@@ -11302,6 +11409,7 @@
+@@ -11713,6 +11820,7 @@
  			timestamp: submittedAt,
  			attribution: options?.attribution,
  			richText: expanded === text ? options?.richText : undefined,
@@ -2515,7 +2516,7 @@
  			rawText: text,
  			onPromptQueued: options?.onPromptQueued,
  		});
-@@ -11353,7 +11461,7 @@
+@@ -11764,7 +11872,7 @@
  	 * flipping advisor auto-resume.
  	 */
  	async followUp(text: string, images?: ImageContent[], options?: FollowUpOptions): Promise<void> {
@@ -2524,7 +2525,7 @@
  			this.#throwIfExtensionCommand(text);
  		}
  
-@@ -11365,6 +11473,7 @@
+@@ -11776,6 +11884,7 @@
  		if (!options?.synthetic) {
  			await this.#queueUserMessage(expandedText, images, "followUp", {
  				timestamp: submittedAt,
@@ -2532,7 +2533,7 @@
  				attribution: options?.attribution,
  				richText: expandedText === text ? options?.richText : undefined,
  				rawText: text,
-@@ -11509,12 +11618,13 @@
+@@ -11920,12 +12029,13 @@
  		options?: {
  			timestamp?: number;
  			attribution?: MessageAttribution;
@@ -2549,7 +2550,7 @@
  			rawText?: string;
  			/** Original structured prompt for raw queue admission, or a previously prepared input. */
  			richText?: readonly RichTextPart[];
-@@ -11551,7 +11661,7 @@
+@@ -11962,7 +12072,7 @@
  	): Promise<boolean> {
  		const attribution = options?.attribution ?? "user";
  		const timestamp = options?.timestamp;
@@ -2558,7 +2559,7 @@
  		const rawText = this.#providerBoundary.obfuscateText(raw) ?? raw;
  		const preprocessed = options?.preprocessed;
  		// Captured before any await below so the aside branch can detect a
-@@ -11561,7 +11671,7 @@
+@@ -11972,7 +12082,7 @@
  		const sessionGeneration = this.#sessionGeneration;
  		const input =
  			options?.preparedInput ??
@@ -2567,7 +2568,7 @@
  		const richText = input.richText;
  		const notice =
  			!options?.preparedInput && attribution === "user"
-@@ -11618,6 +11728,7 @@
+@@ -12029,6 +12139,7 @@
  				...(richText && { richText }),
  				attribution,
  				timestamp: timestamp ?? Date.now(),
@@ -2575,7 +2576,7 @@
  			};
  			if (this.activeVoiceCall) markDuringLiveCall(userMessage);
  			this.#queuedMessageRawText.set(userMessage, rawText);
-@@ -11641,6 +11752,7 @@
+@@ -12052,6 +12163,7 @@
  			timestamp ?? Date.now(),
  			rawText,
  			richText,
@@ -2583,7 +2584,7 @@
  		);
  		options?.onPromptQueued?.(queued);
  		options?.onPromptAdmitted?.();
-@@ -11665,6 +11777,7 @@
+@@ -12076,6 +12188,7 @@
  		timestamp: number,
  		rawText: string,
  		richText?: readonly RichTextPart[],
@@ -2591,7 +2592,7 @@
  	): AgentMessage[] {
  		this.#allowQueuedMessageDrainRetry();
  		const userMessage: AgentMessage = {
-@@ -11672,6 +11785,7 @@
+@@ -12083,6 +12196,7 @@
  			content,
  			...(richText && { richText }),
  			...(mode === "steer" && { steering: true }),
@@ -2599,7 +2600,7 @@
  			attribution,
  			timestamp,
  		};
-@@ -11755,14 +11869,17 @@
+@@ -12166,14 +12280,17 @@
  	 */
  	#reportDroppedPrompt(
  		text: string,
@@ -2619,7 +2620,7 @@
  			...(options?.richText && { richText: options.richText }),
  			...(options?.images?.length && { images: options.images }),
  			...(reason !== undefined && { reason }),
-@@ -11933,7 +12050,7 @@
+@@ -12344,7 +12461,7 @@
  			shouldContinue: () => {
  				this.#queuedMessageDrainScheduled = false;
  				return (
@@ -2628,7 +2629,7 @@
  				);
  			},
  			onSkip: () => {
-@@ -11950,6 +12067,11 @@
+@@ -12361,6 +12478,11 @@
  	 * Gate for idle-path queued-message auto-continue (see `#scheduleQueuedMessageDrain`).
  	 */
  	#canAutoContinueForFollowUp(): boolean {
@@ -2640,7 +2641,7 @@
  		if (this.isRetrying) return false;
  		// An ACP client that defers agent-initiated turns owns turn
  		// lifecycle, and a queued steer/follow-up may only resume while a
-@@ -11963,7 +12085,6 @@
+@@ -12374,7 +12496,6 @@
  		if (this.#clientBridge?.deferAgentInitiatedTurns === true && this.#clientPromptInFlightCount === 0) {
  			return false;
  		}
@@ -2648,7 +2649,7 @@
  		// A deliberate user interrupt holds follow-ups until explicit input resumes the
  		// session. A queued steer may still wake it; the drain starts with queued input
  		// regardless of the existing context tail.
-@@ -12540,6 +12661,7 @@
+@@ -12996,6 +13117,7 @@
  			if (
  				!(await this.#queueUserMessage(text, images, queueMode, {
  					attribution: options?.attribution,
@@ -2656,7 +2657,7 @@
  					rawText: text,
  				}))
  			) {
-@@ -12562,6 +12684,7 @@
+@@ -13018,6 +13140,7 @@
  			attribution: options?.attribution,
  			expandPromptTemplates: false,
  			images,
@@ -2664,7 +2665,7 @@
  			streamingBehavior: deliveredAsAside ? "aside" : "steer",
  			throwOnDrop: true,
  		});
-@@ -12704,12 +12827,11 @@
+@@ -13166,12 +13289,11 @@
  
  	/**
  	 * Remove the first matching user message and its hidden companions from one queue.
@@ -2682,7 +2683,7 @@
  	 * exact matches working for callers that already hold the queued text (e.g. a
  	 * skill invocation's `__queueChipText`, or untransformed text). A missing or
  	 * already delivered target changes nothing; repeated calls may remove further
-@@ -12777,8 +12899,8 @@
+@@ -13239,8 +13361,8 @@
  
  	/**
  	 * Queue-editing matcher shared by removal and promotion (see {@link removeQueuedMessage});
@@ -2693,7 +2694,7 @@
  	 */
  	#findQueuedUserMessage(queue: readonly AgentMessage[], text: string): number {
  		let index = queue.findIndex(
-@@ -12826,6 +12948,26 @@
+@@ -13288,6 +13410,26 @@
  			this.#reconcileQueuedMessageDrain();
  			return { ...toRestoredQueuedMessage(removed), queue: "steering" };
  		}
@@ -2720,7 +2721,7 @@
  		const fromFollowUp = lastUserIndex(followUp);
  		if (fromFollowUp >= 0) {
  			const removed = followUp[fromFollowUp];
-@@ -13849,6 +13991,7 @@
+@@ -14315,6 +14457,7 @@
  		const queued = this.#enterSessionTransition(() => this.newSession(options));
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
@@ -2728,7 +2729,7 @@
  		this.#assertVibeSessionTransitionAllowed("start a new session");
  		if (options?.sessionId !== undefined) {
  			await this.sessionManager.assertSessionIdAvailable(options.sessionId, options.sessionDir);
-@@ -14020,6 +14163,7 @@
+@@ -14502,6 +14645,7 @@
  		const queued = this.#enterSessionTransition(() => this.fork(entryId, options));
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
@@ -2736,7 +2737,7 @@
  		this.#assertVibeSessionTransitionAllowed("fork the session");
  		const requireIdleFor = entryId !== undefined || options?.requireIdle ? "fork the session" : undefined;
  		if (entryId !== undefined) {
-@@ -15740,6 +15884,7 @@
+@@ -16273,6 +16417,7 @@
  			throw new Error(`No API key for ${explicitModel.provider}/${explicitModel.id}`);
  		}
  		using _transition = this.#beginSessionTransition();
@@ -2744,15 +2745,15 @@
  		const previousSessionFile = this.sessionManager.getSessionFile();
  		let switchingToDifferentSession = previousSessionFile
  			? path.resolve(previousSessionFile) !== path.resolve(sessionPath)
-@@ -16250,6 +16395,7 @@
- 		const queued = this.#enterSessionTransition(() => this.branch(entryId, options));
+@@ -16795,6 +16940,7 @@
+ 		const queued = this.#enterSessionTransition(() => this.branch(entryId));
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
 +		await this.#drainAdmittedExtensionAppends();
  		const selectedEntry = this.sessionManager.getEntry(entryId);
  		if (!selectedEntry || !isTranscriptEntry(selectedEntry) || !isUserRequestEntry(selectedEntry)) {
  			throw new Error("Invalid entry ID for branching");
-@@ -16480,6 +16626,7 @@
+@@ -17032,6 +17178,7 @@
  		);
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
@@ -2760,7 +2761,7 @@
  		const previousSessionFile = this.sessionFile;
  		if (!this.sessionManager.getSessionFile()) {
  			throw new Error("Cannot branch /btw: session is not persisted");
-@@ -16648,6 +16795,7 @@
+@@ -17208,6 +17355,7 @@
  		const queued = this.#enterSessionTransition(() => this.navigateTree(targetId, options));
  		if (queued) return queued;
  		using _transition = this.#beginSessionTransition();
@@ -2803,7 +2804,7 @@
  }
 --- a/pi-coding-agent/src/session/session-advisors.ts
 +++ b/pi-coding-agent/src/session/session-advisors.ts
-@@ -3465,7 +3465,7 @@
+@@ -3487,7 +3487,7 @@
  		if (this.#advisors.length === 0) return null;
  		const dump = (a: ActiveAdvisor): string =>
  			options?.compact
@@ -2884,16 +2885,24 @@
  					const label = `**${msg.role}**:`;
 --- a/pi-coding-agent/src/session/session-listing.ts
 +++ b/pi-coding-agent/src/session/session-listing.ts
-@@ -3,7 +3,7 @@
- import * as path from "node:path";
- import type { Message } from "@oh-my-pi/pi-ai";
- import { singleLine, stripControl } from "@oh-my-pi/pi-tui/text/sanitize";
--import { textContent } from "./transcript/transcript-entry";
-+import { textContent, userDisplayText } from "./transcript/transcript-entry";
- import { titleTextFromSkillPrompt } from "./transcript/skill-title-input";
- import type { SessionListing } from "../modes/view-model/overlays/session-selector";
- import { getSessionsDir } from "@oh-my-pi/pi-utils/dirs";
-@@ -416,13 +416,25 @@
+@@ -334,7 +334,7 @@
+ 			statusFound = true;
+ 		}
+ 		if (message.role === "user") {
+-			tail.lastPrompt ??= excerpt(message.content);
++			tail.lastPrompt ??= excerpt(typeof message.displayText === "string" ? message.displayText : message.content);
+ 			if (tail.lastPrompt && modelFound) break;
+ 			continue;
+ 		}
+@@ -359,6 +359,7 @@
+ 	provider?: string;
+ 	model?: string;
+ 	content?: unknown;
++	displayText?: unknown;
+ }
+ 
+ function isToolCallBlock(block: unknown): boolean {
+@@ -516,13 +517,25 @@
  	let index = content.indexOf('"role"');
  
  	while (index !== -1) {
@@ -2921,7 +2930,7 @@
  	}
  
  	return fallback;
-@@ -572,6 +584,10 @@
+@@ -678,6 +691,10 @@
  		let firstMessage = "";
  		const allMessages: string[] = [];
  		let shortSummary: string | undefined;
@@ -2932,7 +2941,7 @@
  
  		for (let i = 1; i < entries.length; i++) {
  			const entry = entries[i] as {
-@@ -586,9 +602,10 @@
+@@ -692,9 +709,10 @@
  			if (entry.type === "compaction" && typeof entry.shortSummary === "string") {
  				shortSummary = entry.shortSummary;
  			}
@@ -2944,11 +2953,11 @@
  				allMessages.push(invocation);
  			}
  
-@@ -597,14 +614,22 @@
+@@ -703,14 +721,22 @@
  				if (entry.message.role === "assistant") assistantTurns++;
  
  				if (entry.message.role === "user" || entry.message.role === "assistant") {
--					const messageText = textContent(entry.message.content, " ");
+-					const messageText = recordText(entry.message.content);
 -
 -					if (messageText) {
 -						allMessages.push(messageText);
@@ -2959,23 +2968,23 @@
 +					// Selector display + fuzzy search show the operator's original
 +					// prompt when one was recorded; assistant turns stay canonical.
 +					const messageText =
-+						entry.message.role === "user"
-+							? userDisplayText(entry.message, " ")
-+							: textContent(entry.message.content, " ");
++						entry.message.role === "user" && typeof entry.message.displayText === "string"
++							? entry.message.displayText
++							: recordText(entry.message.content);
 +
 +					if (messageText) allMessages.push(messageText);
 +
 +					if (
 +						entry.message.role === "user" &&
 +						!firstPromptResolved &&
-+						(messageText.length > 0 || entry.message.displayText !== undefined)
++						(messageText.length > 0 || typeof entry.message.displayText === "string")
 +					) {
 +						firstPromptResolved = true;
 +						firstMessage = messageText;
  					}
  				}
  			}
-@@ -615,7 +640,7 @@
+@@ -721,7 +747,7 @@
  		// large leading entry (memory recall, attachment) or a reply (after a
  		// `/skill:` invocation), and an assistant record that fits in neither
  		// window. Recover both in one line-boundary pass rather than trusting the gap.
@@ -2984,7 +2993,7 @@
  		let needTurn = assistantTurns === 0;
  		if ((needPrompt || needTurn) && size > SESSION_LIST_PREFIX_BYTES) {
  			const recover = (line: string): boolean => {
-@@ -623,6 +648,7 @@
+@@ -729,6 +755,7 @@
  				const invocation = needPrompt ? skillInvocationLine(line) : undefined;
  				if (invocation) {
  					firstMessage = invocation;
@@ -2992,19 +3001,19 @@
  					allMessages.unshift(invocation);
  					needPrompt = false;
  					return !needTurn;
-@@ -633,15 +659,16 @@
+@@ -739,15 +766,16 @@
  					needTurn = false;
  				} else if (message?.role === "user" && needPrompt) {
  					// Cap at what a prompt read from the prefix could hold.
--					const prompt = textContent(message.content, " ");
-+					const prompt = userDisplayText(message, " ");
+-					const prompt = recordText(message.content);
++					const prompt = typeof message.displayText === "string" ? message.displayText : recordText(message.content);
  					// A substring can retain the whole backing string in the scan cache.
  					const text =
  						prompt.length <= SESSION_LIST_PREFIX_BYTES
  							? prompt
  							: Buffer.from(prompt.slice(0, SESSION_LIST_PREFIX_BYTES), "utf16le").toString("utf16le");
 -					if (text) {
-+					if (text || message.displayText !== undefined) {
++					if (text || typeof message.displayText === "string") {
  						firstMessage = text;
 -						allMessages.unshift(text);
 +						if (text) allMessages.unshift(text);
@@ -3012,7 +3021,7 @@
  						needPrompt = false;
  					}
  				}
-@@ -665,7 +692,7 @@
+@@ -771,7 +799,7 @@
  				}
  			}
  		}
@@ -3168,7 +3177,7 @@
 +}
 --- a/pi-coding-agent/src/ui/composer/composer.tsx
 +++ b/pi-coding-agent/src/ui/composer/composer.tsx
-@@ -586,6 +586,11 @@
+@@ -587,6 +587,11 @@
  		return this.#text;
  	}
  
@@ -3201,7 +3210,7 @@
  /** What the band shows; the controller feeds it from the session queue. */
 --- a/pi-coding-agent/src/ui/overlays/panels/agent-transcript-viewer-model.ts
 +++ b/pi-coding-agent/src/ui/overlays/panels/agent-transcript-viewer-model.ts
-@@ -24,7 +24,7 @@
+@@ -25,7 +25,7 @@
  	AgentTranscriptSource,
  } from "../../../modes/view-model/overlays/agent-transcript-viewer";
  import { type TurnUsageSummary, TurnUsageTally } from "../../../modes/view-model/overlays/usage-row";
@@ -3209,8 +3218,8 @@
 +import { imageContent, type SessionMessageEntryLike, userDisplayText } from "../../../session/transcript/transcript-entry";
  import { resolveEditToolMode } from "../../../utils/edit-mode";
  import { fileChangeCalls } from "../../../session/transcript/file-change-calls";
- import { fileChangeToolCall, ToolCall, type ToolCallOptions, type ToolCallResult } from "../../transcript/tool-block";
-@@ -532,7 +532,7 @@
+ import { jobFrameResult, type JobResultData, jobResultOf } from "../../../session/transcript/tool-execution";
+@@ -578,7 +578,7 @@
  						});
  						break;
  					}
@@ -3272,7 +3281,7 @@
  								if (!next) return;
 --- a/pi-coding-agent/src/ui/overlays/pickers/copy-selector.tsx
 +++ b/pi-coding-agent/src/ui/overlays/pickers/copy-selector.tsx
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,7 @@
  	recentTranscriptEntries,
  	type TranscriptEntryLike,
  	textContent,
@@ -3280,7 +3289,7 @@
  	transcriptEntryMessage,
  	userTurnDraft,
  } from "../../../session/transcript/transcript-entry";
-@@ -226,7 +227,7 @@
+@@ -229,7 +230,7 @@
  	for (const entry of target.entries) {
  		const message = transcriptEntryMessage(entry);
  		if (!message) continue;
@@ -3289,7 +3298,7 @@
  		else if (message.role === "assistant") {
  			blocks.push(...markdownBlocks(assistantText(entry), entry));
  			for (const part of message.content) {
-@@ -267,7 +268,7 @@
+@@ -270,7 +271,7 @@
  	const message = transcriptEntryMessage(entry);
  	switch (message?.role) {
  		case "user":
@@ -3309,7 +3318,7 @@
  import "../../tools";
  import { AssistantMessageBlock } from "../../transcript/messages/assistant-message";
  import { UserMessage } from "../../transcript/messages/user-message";
-@@ -39,7 +39,7 @@
+@@ -42,7 +42,7 @@
  }): JSXNode {
  	const [message, ...results] = props.messages;
  	if (message?.role === "user") {
@@ -3320,7 +3329,7 @@
  	if (message?.role !== "assistant") return null;
 --- a/pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx
 +++ b/pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx
-@@ -123,6 +123,7 @@
+@@ -126,6 +126,7 @@
  
  interface MessageLike {
  	role: string;
@@ -3328,7 +3337,7 @@
  	content?: unknown;
  	stopReason?: string;
  	toolCallId?: string;
-@@ -142,7 +143,8 @@
+@@ -145,7 +146,8 @@
  function entryParts(entry: SessionTreeEntry, toolCalls: ReadonlyMap<string, TreeToolCall>): EntryPart[] {
  	const message = messageOf(entry);
  	if (message) {

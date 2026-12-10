@@ -11,7 +11,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -943,6 +945,8 @@
+@@ -992,6 +994,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
@@ -22,7 +22,7 @@
       * encrypted reasoning (key rotation, another credential). That retry carried
 --- a/src/providers/openai-codex-responses.ts
 +++ b/src/providers/openai-codex-responses.ts
-@@ -112,6 +112,7 @@
+@@ -115,6 +115,7 @@
  export { setCodexAttestationProvider } from "./openai-codex-attestation";
  export type { CodexAttestationProvider } from "./openai-codex-attestation";
  import {
@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -738,6 +739,7 @@
+@@ -741,6 +742,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,7 +38,7 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1373,12 +1375,14 @@
+@@ -1376,12 +1378,14 @@
  	options: OpenAICodexResponsesOptions | undefined,
  ): Promise<CodexRequestContext> {
  	const promptCacheKey = getOpenAIPromptCacheKey(options);
@@ -55,7 +55,7 @@
  }
  
  /**
-@@ -1405,6 +1409,16 @@
+@@ -1408,6 +1412,16 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
@@ -72,7 +72,7 @@
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1453,38 +1467,66 @@
+@@ -1456,41 +1470,67 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -98,7 +98,9 @@
  	options: OpenAICodexResponsesOptions | undefined,
 -): void {
 +): OpenAIEffortControlState<ReasoningConfig["effort"]> | undefined {
- 	if (!model.compat.supportsConfigurationUpdate || options?.codexCompaction) return;
+ 	// Compaction requests skip the planner (V1 `/responses/compact` rejects the
+ 	// items) unless they re-issue the turn and fork its controls (V2).
+ 	if (!model.compat.supportsConfigurationUpdate || (options?.codexCompaction && !options.forkEffortControls)) return;
  	const effort = body.reasoning?.effort;
  	if (effort === undefined || effort === "none" || !body.input) return;
 -	const providerState = getCodexProviderSessionState(options?.providerSessionState);
@@ -109,19 +111,19 @@
 -		id => `${model.id}\u0000${id}`,
 -		sessionId,
 -		normalizeOpenAIPromptCacheKey(options?.parentSessionId),
+-		options?.forkEffortControls,
 -	);
 +	if (!sessionId) return;
 +	const providerState = getCodexProviderSessionState(options?.providerSessionState);
 +	const parentSessionId = normalizeOpenAIPromptCacheKey(options?.parentSessionId);
 +	const keyOf = (id: string) => `${model.id}\u0000${id}`;
-+	const hasParentState =
-+		parentSessionId !== undefined &&
-+		parentSessionId !== sessionId &&
-+		providerState?.effortControls.has(keyOf(parentSessionId));
++	const sourceSessionId = parentSessionId !== sessionId ? parentSessionId : undefined;
++	const forkSourceId = sourceSessionId ?? (options?.forkEffortControls ? sessionId : undefined);
++	const hasForkSource = forkSourceId !== undefined && providerState?.effortControls.has(keyOf(forkSourceId));
 +	const state = providerState
-+		? resolveOpenAIEffortControlState(providerState.effortControls, keyOf, sessionId, parentSessionId)
++		? resolveOpenAIEffortControlState(providerState.effortControls, keyOf, sessionId, parentSessionId, options?.forkEffortControls)
 +		: createOpenAIEffortControlState<ReasoningConfig["effort"]>(sessionId);
-+	if (!hasParentState) {
++	if (!hasForkSource) {
 +		let persisted: OpenAIEffortControlState<ReasoningConfig["effort"]> | undefined;
 +		for (let index = context.messages.length - 1; index >= 0; index--) {
 +			const message = context.messages[index];
@@ -153,7 +155,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3166,6 +3208,9 @@
+@@ -3179,6 +3219,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);
@@ -176,7 +178,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1203,6 +1205,8 @@
+@@ -1253,6 +1255,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;

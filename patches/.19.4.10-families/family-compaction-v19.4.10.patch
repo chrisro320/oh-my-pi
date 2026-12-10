@@ -89,7 +89,7 @@
  }
  /** Response collected from the V2 stream and converted into replacement history. */
  export interface CompactionV2Response {
-@@ -42,11 +44,20 @@
+@@ -42,6 +44,13 @@
      usedTokens: number;
      usage?: ResponsesCompactionUsage;
      retainedImageCount: number;
@@ -103,14 +103,16 @@
  }
  /** Resolve the streaming Responses endpoint for a V2-capable model. */
  export declare function getCompactionV2Endpoint(model: Model): string | undefined;
- /** Check whether a model can use streaming V2 compaction. */
+@@ -49,6 +58,8 @@
  export declare function shouldUseCompactionV2Streaming(model: Model): model is Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">;
+ /** Effective compaction request adapter: the `remoteCompaction.api` override, else the model's own API. Always defined — `Model.api` is required. */
+ export declare function compactionV2Api(model: Model): Api;
 +/** Whether `model`'s effective V2 lane is the chain-only OpenAI Codex one. */
 +export declare function isCodexCompactionV2Lane(model: Model): boolean;
  /** APIs that speak the OpenAI Responses compaction protocol (V1 `/responses/compact` and V2 streaming). */
  export declare function isOpenAiRemoteCompactionApi(api: Api | undefined): boolean;
  /**
-@@ -88,6 +99,14 @@
+@@ -98,6 +109,14 @@
      codexCompaction?: CodexCompactionContext;
      preferWebsockets?: boolean;
      codexAccessPrograms?: boolean;
@@ -127,7 +129,7 @@
  export declare function parseResponsesCompactionUsage(usage: unknown): ResponsesCompactionUsage | undefined;
 --- a/pi-agent-core/dist/types/compaction/compaction.d.ts
 +++ b/pi-agent-core/dist/types/compaction/compaction.d.ts
-@@ -16,6 +16,16 @@
+@@ -17,6 +17,16 @@
  export interface CompactionDetails {
      readFiles: string[];
      modifiedFiles: string[];
@@ -144,7 +146,7 @@
  }
  /** Result from compact() - SessionManager adds uuid/parentUuid when saving */
  export interface CompactionResult<T = unknown> {
-@@ -213,11 +223,24 @@
+@@ -214,11 +224,24 @@
   */
  export declare function findCutPoint(entries: SessionEntry[], tokenizer: Tokenizer, startIndex: number, endIndex: number, keepRecentTokens: number): CutPointResult;
  export declare const AUTO_HANDOFF_THRESHOLD_FOCUS: string;
@@ -169,7 +171,7 @@
      promptOverride?: string;
      extraContext?: string[];
      /** Additional summary context fetched only when a compaction request consumes it. */
-@@ -244,6 +267,39 @@
+@@ -246,6 +269,39 @@
       * widen it.
       */
      isUserAuthored?: (message: AgentMessage) => boolean;
@@ -209,7 +211,7 @@
      /**
       * Optional telemetry handle. When provided, every LLM call emitted during
       * compaction is wrapped in an OTEL chat span tagged with
-@@ -273,6 +329,8 @@
+@@ -275,6 +331,8 @@
      remotePromptCacheKey?: string;
      /** Mutable provider state used to keep Codex compaction on the live session identity. */
      providerSessionState?: Map<string, ProviderSessionState>;
@@ -217,8 +219,8 @@
 +    statefulResponses?: boolean;
      /** Whether Codex remote compaction should prefer the provider WebSocket transport. */
      preferWebsockets?: boolean;
-     /** Daybreak Blue request on Codex remote compaction; see `StreamOptions.codexAccessPrograms`. */
-@@ -380,8 +438,12 @@
+     /**
+@@ -388,8 +446,12 @@
      firstKeptEntryId: string;
      /** Messages that will be summarized and discarded */
      messagesToSummarize: AgentMessage[];
@@ -231,7 +233,7 @@
      /** Messages kept in full after compaction (recent history) */
      recentMessages: AgentMessage[];
      /** Entry IDs parallel to recentMessages, for an Anthropic-safe keep-tail boundary. */
-@@ -453,5 +515,8 @@
+@@ -461,5 +523,8 @@
   *
   * @param preparation - Pre-calculated preparation from prepareCompaction()
   * @param customInstructions - Optional custom focus for the summary
@@ -361,8 +363,8 @@
 +}
 --- a/pi-agent-core/src/compaction/compaction-v2-streaming.ts
 +++ b/pi-agent-core/src/compaction/compaction-v2-streaming.ts
-@@ -15,9 +15,14 @@
- 	moveCodexInstructionsToInput,
+@@ -16,9 +16,14 @@
+ 	resolveCodexResponsesLite,
  	withCodexRoutingFieldsFirst,
  } from "@oh-my-pi/pi-ai/providers/openai-codex/request-transformer";
 -import type {
@@ -379,7 +381,7 @@
  } from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
  import {
  	getOpenAIPromptCacheKey,
-@@ -29,17 +34,11 @@
+@@ -30,17 +35,11 @@
  import { withResolvedHeaders } from "@oh-my-pi/pi-ai/utils/model-headers";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
  import { isBedrockOpenAIUrl } from "@oh-my-pi/pi-catalog/hosts";
@@ -399,7 +401,7 @@
  
  // ============================================================================
  // Types & Configuration
-@@ -88,6 +87,8 @@
+@@ -89,6 +88,8 @@
  	retainedMessageBudget: number;
  	sessionId?: string;
  	promptCacheKey?: string;
@@ -408,7 +410,7 @@
  }
  
  /** Response collected from the V2 stream and converted into replacement history. */
-@@ -97,6 +98,13 @@
+@@ -98,6 +99,13 @@
  	usedTokens: number;
  	usage?: ResponsesCompactionUsage;
  	retainedImageCount: number;
@@ -422,7 +424,7 @@
  }
  
  // ============================================================================
-@@ -115,7 +123,7 @@
+@@ -116,7 +124,7 @@
  	if (api === "azure-openai-responses") {
  		return appendAzureApiVersion(`${resolveAzureOpenAiBaseUrl(model)}/responses`);
  	}
@@ -431,7 +433,7 @@
  		return resolveOpenAiCodexResponsesEndpoint(model.baseUrl);
  	}
  	return resolveOpenAiResponsesEndpoint(model.baseUrl);
-@@ -142,6 +150,19 @@
+@@ -143,6 +151,19 @@
  	return model.remoteCompaction?.api ?? model.api;
  }
  
@@ -451,7 +453,7 @@
  /** APIs that speak the OpenAI Responses compaction protocol (V1 `/responses/compact` and V2 streaming). */
  export function isOpenAiRemoteCompactionApi(api: Api | undefined): boolean {
  	return api === "openai-responses" || api === "azure-openai-responses" || api === "openai-codex-responses";
-@@ -284,6 +305,14 @@
+@@ -288,6 +309,14 @@
  		codexCompaction?: CodexCompactionContext;
  		preferWebsockets?: boolean;
  		codexAccessPrograms?: boolean;
@@ -466,7 +468,7 @@
  	},
  ): Promise<CompactionV2Response> {
  	model = await withResolvedHeaders(model, signal);
-@@ -301,39 +330,60 @@
+@@ -305,39 +334,60 @@
  	}
  
  	const retryWait = options?.retryWait ?? ((delayMs: number) => Bun.sleep(delayMs));
@@ -543,7 +545,7 @@
  				lastError = error;
  				const backoffMs = 2 ** attempt * 1000;
  				logger.warn(`V2 compaction attempt ${attempt + 1} failed, retrying in ${backoffMs}ms`, {
-@@ -345,11 +395,27 @@
+@@ -349,11 +399,27 @@
  				continue;
  			}
  
@@ -573,7 +575,7 @@
  }
  
  async function attemptCompactionV2Streaming(
-@@ -360,11 +426,11 @@
+@@ -364,11 +430,11 @@
  	fetchImpl: FetchImpl,
  	signal: AbortSignal | undefined,
  	options: {
@@ -586,7 +588,7 @@
  	},
  ): Promise<CompactionV2Response> {
  	// Faithful to Codex: append the compaction trigger as the final input item
-@@ -376,13 +442,21 @@
+@@ -380,13 +446,21 @@
  		store: false,
  		stream: true,
  	};
@@ -613,16 +615,12 @@
  		const eventStream = await openCodexCompactionEventStream(model, body, {
  			apiKey,
  			signal,
-@@ -391,18 +465,55 @@
+@@ -395,18 +469,52 @@
  			providerSessionState: options.providerSessionState,
  			preferWebsockets: options.preferWebsockets,
  			codexAccessPrograms: options.codexAccessPrograms,
--			responsesLite: model.useResponsesLite,
 +			prepareCompactionRecovery: request.prepareCompactionRecovery,
-+			// Lite is connection-scoped and appends `:lite` to the WebSocket session
-+			// key, so this must match the live turn (which never opts in) or the
-+			// compaction lands on a second, empty socket with no append baseline.
-+			responsesLite: false,
+ 			responsesLite: compactionUsesResponsesLite(model),
  			codexCompaction: createOpenAICodexCompactionRequestContext({
  				context: options.codexCompaction,
  				implementation: "responses_compaction_v2",
@@ -672,7 +670,7 @@
  		body: stringifyJson(withCodexRoutingFieldsFirst(body)),
  		signal,
  	});
-@@ -432,7 +543,6 @@
+@@ -436,7 +544,6 @@
  	model: Model,
  	apiKey: string,
  	request: CompactionV2Request,
@@ -680,7 +678,7 @@
  ): Record<string, string> {
  	const api = compactionV2Api(model);
  	const cacheOptions = { sessionId: request.sessionId, promptCacheKey: request.promptCacheKey };
-@@ -471,24 +581,6 @@
+@@ -475,24 +582,6 @@
  						},
  					).headers,
  				};
@@ -697,7 +695,7 @@
 -		headers[OPENAI_HEADERS.ORIGINATOR] = OPENAI_HEADER_VALUES.ORIGINATOR_CODEX;
 -		headers[OPENAI_HEADERS.CODEX_BETA_FEATURES] = OPENAI_HEADER_VALUES.REMOTE_COMPACTION_V2;
 -		headers[OPENAI_HEADERS.ROUTING_HINT] = codexRoutingHint(request.body.model, undefined);
--		if (model.useResponsesLite) {
+-		if (compactionUsesResponsesLite(model)) {
 -			headers[OPENAI_HEADERS.RESPONSES_LITE] = "true";
 -		}
 -	}
@@ -705,7 +703,7 @@
  
  	return headers;
  }
-@@ -512,9 +604,14 @@
+@@ -516,9 +605,14 @@
  async function collectCompactionV2Events(
  	events: AsyncIterable<Record<string, unknown>>,
  	request: CompactionV2Request,
@@ -720,7 +718,7 @@
  		handleCompactionV2Event(event, undefined, state);
  	}
  	return finishCompactionV2Collection(state, request);
-@@ -643,16 +740,24 @@
+@@ -647,16 +741,24 @@
  		return;
  	}
  
@@ -755,7 +753,7 @@
  	}
  }
  
-@@ -680,24 +785,137 @@
+@@ -684,24 +786,137 @@
  	};
  }
  
@@ -916,7 +914,7 @@
  import {
  	type AnthropicCompactionFiles,
  	type Api,
-@@ -26,7 +29,10 @@
+@@ -27,7 +30,10 @@
  } from "@oh-my-pi/pi-ai";
  import * as AIError from "@oh-my-pi/pi-ai/error";
  import { createOpenAICodexCompactionRequestContext } from "@oh-my-pi/pi-ai/providers/openai-codex-compaction";
@@ -926,9 +924,9 @@
 +	type OpenAICodexCompactionBody,
 +} from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
  import type { InputItem as CodexInputItem } from "@oh-my-pi/pi-ai/providers/openai-codex/request-transformer";
+ import type { OpenAIResponsesOptions } from "@oh-my-pi/pi-ai/providers/openai-responses";
  import { joinTextContent } from "@oh-my-pi/pi-ai/utils/text-content";
- import {
-@@ -56,12 +62,14 @@
+@@ -51,6 +57,7 @@
  	getPreservedAnthropicCompactionData,
  	requestAnthropicNativeCompaction,
  	shouldUseAnthropicNativeCompaction,
@@ -936,14 +934,15 @@
  	withAnthropicCompactionPreserveData,
  } from "./anthropic";
  import {
- 	buildCompactionV2Request,
- 	buildCompactionV2RequestFromBody,
+@@ -59,6 +66,7 @@
+ 	compactionUsesResponsesLite,
+ 	compactionV2Api,
  	getCompactionV2PreserveData,
 +	isCodexCompactionV2Lane,
  	type ResponsesCompactionUsage,
  	remoteCompactionPolicyModel,
  	requestCompactionV2Streaming,
-@@ -69,6 +77,7 @@
+@@ -66,6 +74,7 @@
  	storeCompactionV2PreserveData,
  	V2_RETAINED_MESSAGE_TOKEN_BUDGET,
  } from "./compaction-v2-streaming";
@@ -951,7 +950,7 @@
  import type { CompactionEntry, SessionEntry } from "./entries";
  import { NativeCompactionError } from "./errors";
  import {
-@@ -93,7 +102,9 @@
+@@ -90,7 +99,9 @@
  import compactionShortSummaryPrompt from "./prompts/compaction-short-summary.md" with { type: "text" };
  import compactionSummaryPrompt from "./prompts/compaction-summary.md" with { type: "text" };
  import compactionTurnPrefixPrompt from "./prompts/compaction-turn-prefix.md" with { type: "text" };
@@ -961,7 +960,7 @@
  import handoffDocumentPrompt from "./prompts/handoff-document.md" with { type: "text" };
  import snapcompactArchiveContextPrompt from "./prompts/snapcompact-archive-context.md" with { type: "text" };
  
-@@ -114,6 +125,16 @@
+@@ -111,6 +122,16 @@
  export interface CompactionDetails {
  	readFiles: string[];
  	modifiedFiles: string[];
@@ -978,7 +977,7 @@
  }
  
  /**
-@@ -643,6 +664,7 @@
+@@ -640,6 +661,7 @@
  const SUMMARIZATION_PROMPT = prompt.render(compactionSummaryPrompt);
  
  const UPDATE_SUMMARIZATION_PROMPT = prompt.render(compactionUpdateSummaryPrompt);
@@ -986,7 +985,7 @@
  
  const SHORT_SUMMARY_PROMPT = prompt.render(compactionShortSummaryPrompt);
  
-@@ -726,12 +748,25 @@
+@@ -723,12 +745,25 @@
  	const message = response.errorMessage ?? "";
  	return /\btool_choice\b/i.test(message) && /\bauto\b/i.test(message) && /\bsupported\b/i.test(message);
  }
@@ -1012,7 +1011,7 @@
  	promptOverride?: string;
  	extraContext?: string[];
  	/** Additional summary context fetched only when a compaction request consumes it. */
-@@ -763,6 +798,43 @@
+@@ -761,6 +796,43 @@
  	 * widen it.
  	 */
  	isUserAuthored?: (message: AgentMessage) => boolean;
@@ -1056,7 +1055,7 @@
  	/**
  	 * Optional telemetry handle. When provided, every LLM call emitted during
  	 * compaction is wrapped in an OTEL chat span tagged with
-@@ -792,6 +864,8 @@
+@@ -790,6 +862,8 @@
  	remotePromptCacheKey?: string;
  	/** Mutable provider state used to keep Codex compaction on the live session identity. */
  	providerSessionState?: Map<string, ProviderSessionState>;
@@ -1064,8 +1063,8 @@
 +	statefulResponses?: boolean;
  	/** Whether Codex remote compaction should prefer the provider WebSocket transport. */
  	preferWebsockets?: boolean;
- 	/** Daybreak Blue request on Codex remote compaction; see `StreamOptions.codexAccessPrograms`. */
-@@ -973,12 +1047,84 @@
+ 	/**
+@@ -977,12 +1051,84 @@
  ): Promise<string> {
  	const maxTokens = regularSummaryMaxTokens(model, reserveTokens, options?.summaryMaxTokens);
  
@@ -1153,7 +1152,7 @@
  	let carriedSummary = previousSummary;
  	let start = 0;
  	const catalogBudget = summaryInputBudgetTokens(model, maxTokens);
-@@ -987,16 +1133,16 @@
+@@ -991,16 +1137,16 @@
  	function nextWindow(budgetTokens: number) {
  		// Most histories fit without a per-message sizing pass.
  		if (start === 0 && inputBudget === catalogBudget) {
@@ -1174,7 +1173,7 @@
  				"strict",
  			));
  			if (end > start && tokens + count > budgetTokens) break;
-@@ -1006,13 +1152,15 @@
+@@ -1010,13 +1156,15 @@
  		// Separators can make the packed conversation larger than the sum of
  		// its parts. Split at a message boundary rather than discard its tail.
  		for (;;) {
@@ -1191,7 +1190,7 @@
  		// Cancellation ends the fold: no window starts on an aborted signal.
  		if (signal?.aborted) throw new AIError.AbortError("Summarization aborted", { cause: signal.reason });
  		// The previous call's actual output is input to this one. Pack only
-@@ -1021,15 +1169,27 @@
+@@ -1025,15 +1173,27 @@
  		const carriedTokens = escapedSummary ? tokenizer.countTokens(escapedSummary, "strict") : 0;
  		const budgetTokens = Math.max(1, inputBudget - carriedTokens);
  		const { text, budget, end } = nextWindow(budgetTokens);
@@ -1221,7 +1220,7 @@
  				escapedSummary,
  				model,
  				maxTokens,
-@@ -1037,6 +1197,12 @@
+@@ -1041,6 +1201,12 @@
  				signal,
  				customInstructions,
  				options,
@@ -1234,7 +1233,7 @@
  			);
  		} catch (error) {
  			// The catalog window can overstate what the provider actually accepts:
-@@ -1044,6 +1210,15 @@
+@@ -1048,6 +1214,15 @@
  			// credentials (see `anthropic.ts` — the 1M beta is never advertised).
  			// Halve and re-plan rather than failing the whole compaction on a
  			// window size only the provider can tell us is wrong.
@@ -1250,7 +1249,7 @@
  			// Halve what was actually SENT, not the budget it was planned against:
  			// the rejection proves the plan was fiction, so converging on the real
  			// cap must not spend a call per level of an imaginary ladder. The cheap
-@@ -1051,17 +1226,12 @@
+@@ -1055,17 +1230,12 @@
  			// one tokenization is nothing against the provider round trip already lost.
  			const sentTokens = budget.exact ? budget.tokens : tokenizer.countTokens(text, "strict");
  			const sent = Math.min(budgetTokens, sentTokens);
@@ -1270,7 +1269,7 @@
  	return carriedSummary ?? "";
  }
  
-@@ -1089,27 +1259,29 @@
+@@ -1093,27 +1263,29 @@
  	return remote.summary;
  }
  
@@ -1306,7 +1305,7 @@
  			initiatorOverride: options?.initiatorOverride,
  			metadata: options?.metadata,
  			fetch: options?.fetch,
-@@ -1127,19 +1299,78 @@
+@@ -1131,19 +1303,78 @@
  	);
  }
  
@@ -1395,7 +1394,7 @@
  	if (options?.promptOverride) {
  		basePrompt = options.promptOverride;
  	}
-@@ -1147,31 +1378,139 @@
+@@ -1151,31 +1382,139 @@
  		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
  	}
  
@@ -1549,7 +1548,7 @@
  		throw new AIError.AbortError("Summarization aborted", { cause: signal?.reason });
  	}
  	if (response.stopReason === "error") {
-@@ -1181,7 +1520,22 @@
+@@ -1185,7 +1524,22 @@
  		throw new Error(incompleteOutputError("Summarization failed"));
  	}
  
@@ -1573,7 +1572,7 @@
  }
  
  // ============================================================================
-@@ -1353,20 +1707,16 @@
+@@ -1357,20 +1711,16 @@
  	options?: SummaryOptions,
  ): Promise<string | undefined> {
  	const maxTokens = Math.min(512, Math.floor(0.2 * reserveTokens));
@@ -1602,7 +1601,7 @@
  	let outcome: ShortSummaryOutcome;
  	try {
  		if (options?.remoteEndpoint) {
-@@ -1400,6 +1750,7 @@
+@@ -1404,6 +1754,7 @@
  					sessionId: options?.sessionId,
  					promptCacheKey: options?.promptCacheKey,
  					providerSessionState: options?.providerSessionState,
@@ -1610,7 +1609,7 @@
  					codexCompaction: localCodexCompaction(options),
  				},
  				{
-@@ -1470,8 +1821,12 @@
+@@ -1474,8 +1825,12 @@
  	firstKeptEntryId: string;
  	/** Messages that will be summarized and discarded */
  	messagesToSummarize: AgentMessage[];
@@ -1623,7 +1622,7 @@
  	/** Messages kept in full after compaction (recent history) */
  	recentMessages: AgentMessage[];
  	/** Entry IDs parallel to recentMessages, for an Anthropic-safe keep-tail boundary. */
-@@ -1709,6 +2064,15 @@
+@@ -1713,6 +2068,15 @@
  	const firstKeptEntryId = firstKeptEntry.id;
  
  	const historyEnd = cutPoint.isSplitTurn ? cutPoint.turnStartIndex : cutPoint.firstKeptEntryIndex;
@@ -1639,7 +1638,7 @@
  
  	const messagesToSummarize = compactionMessages.slice(0, historyEnd);
  	const turnPrefixMessages = cutPoint.isSplitTurn
-@@ -1738,7 +2102,9 @@
+@@ -1742,7 +2106,9 @@
  	return {
  		firstKeptEntryId,
  		messagesToSummarize,
@@ -1649,7 +1648,7 @@
  		recentMessages,
  		recentEntryIds,
  		lastSummarizedEntryId: compactionEntries[cutPoint.firstKeptEntryIndex - 1]?.id,
-@@ -1757,6 +2123,7 @@
+@@ -1761,6 +2127,7 @@
  // ============================================================================
  
  const TURN_PREFIX_SUMMARIZATION_PROMPT = prompt.render(compactionTurnPrefixPrompt);
@@ -1657,7 +1656,7 @@
  function isCodexResponsesModel(model: Model): model is Model<"openai-codex-responses"> {
  	return model.api === "openai-codex-responses";
  }
-@@ -1864,6 +2231,9 @@
+@@ -1887,6 +2254,9 @@
   *
   * @param preparation - Pre-calculated preparation from prepareCompaction()
   * @param customInstructions - Optional custom focus for the summary
@@ -1667,7 +1666,7 @@
   */
  export async function compact(
  	preparation: CompactionPreparation,
-@@ -1889,18 +2259,32 @@
+@@ -1912,18 +2282,32 @@
  	} = preparation;
  
  	const reserveTokens = settings.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
@@ -1701,15 +1700,15 @@
  		telemetry: options?.telemetry,
  		// Honor /model thinking selection on every fan-out summarizer.
  		// Without this propagation, generateSummary / generateTurnPrefixSummary
-@@ -1915,6 +2299,7 @@
+@@ -1938,6 +2322,7 @@
  				? options.remotePromptCacheKey
  				: options?.promptCacheKey,
  		providerSessionState: options?.providerSessionState,
 +		statefulResponses: model.api === "anthropic-messages" ? false : undefined,
  		preferWebsockets: options?.preferWebsockets,
+ 		textVerbosity: options?.textVerbosity,
  		codexAccessPrograms: options?.codexAccessPrograms,
- 		codexCompaction: options?.codexCompaction,
-@@ -1927,6 +2312,16 @@
+@@ -1951,6 +2336,16 @@
  		// The caller's opt-out must reach every summarization oneshot, otherwise
  		// an outer retry loop multiplies with the inner one (see SummaryOptions).
  		oneshotRetry: options?.oneshotRetry,
@@ -1726,7 +1725,7 @@
  	};
  	let extraContextLoaded = false;
  	const ensureExtraContext = async (): Promise<void> => {
-@@ -2011,6 +2406,7 @@
+@@ -2083,6 +2478,7 @@
  		} catch (err) {
  			if (
  				signal?.aborted ||
@@ -1734,60 +1733,35 @@
  				!canCompactBeforeTail ||
  				!AIError.is(AIError.classify(err), AIError.Flag.ContextOverflow)
  			) {
-@@ -2042,7 +2438,10 @@
+@@ -2114,7 +2510,8 @@
  		// too, so pick the user's own messages before serialization erases that,
  		// then serialize each one exactly as the request does.
  		const isUserAuthored = summaryOptions.isUserAuthored ?? ((message: AgentMessage) => message.role === "user");
 -		const remoteSystemPrompt = summaryOptions.remoteSystemPrompt ?? [SUMMARIZATION_SYSTEM_PROMPT];
-+		const liveV2 = await summaryOptions.buildCachePreservingContext?.("live", model, signal);
-+		const remoteSystemPrompt =
-+			liveV2?.context.systemPrompt ?? summaryOptions.remoteSystemPrompt ?? [SUMMARIZATION_SYSTEM_PROMPT];
-+		const remoteTools = liveV2?.context.tools ?? summaryOptions.tools;
++		let liveV2: CachePreservingSummaryContext | undefined;
++		let remoteSystemPrompt = summaryOptions.remoteSystemPrompt ?? [SUMMARIZATION_SYSTEM_PROMPT];
  		const buildV2Input = async (includeTail: boolean): Promise<RemoteCompactionV2Input> => {
- 			const messages = convertToLlm(includeTail ? remoteMessages : remotePrefixMessages);
+ 			const live = await buildLiveRemoteContext(includeTail, previousReplacementHistory);
+ 			const isCodex = isCodexResponsesModel(model);
+@@ -2144,7 +2541,7 @@
+ 					...(includeTail ? remoteMessages : remotePrefixMessages),
+ 				]);
+ 			const systemPrompt = live?.systemPrompt ?? remoteSystemPrompt;
+-			const requestTools = live ? live.tools : summaryOptions.tools;
++			const requestTools = live ? live.tools : (liveV2?.context.tools ?? summaryOptions.tools);
+ 			const hasHistory = messages.length > 0 || (historyBase?.length ?? 0) > 0;
  			const userMessages = convertToLlm(
-@@ -2066,11 +2465,11 @@
- 				}
- 				codexBody = await buildTransformedCodexRequestBody(
- 					model,
--					{ systemPrompt: remoteSystemPrompt, messages, tools: summaryOptions.tools },
-+					{ systemPrompt: remoteSystemPrompt, messages, tools: remoteTools },
- 					{
- 						reasoning: resolveCompactionEffort(model, summaryOptions.thinkingLevel),
- 						forceReasoningOff: summaryOptions.thinkingLevel === ThinkingLevel.Off,
--						responsesLite: model.useResponsesLite,
-+						responsesLite: false,
- 						sessionId: summaryOptions.sessionId,
- 						promptCacheKey: summaryOptions.remotePromptCacheKey,
- 						providerSessionState: summaryOptions.providerSessionState,
-@@ -2099,7 +2498,7 @@
- 					const userBody = await buildTransformedCodexRequestBody(
- 						model,
- 						{ messages: [message] },
--						{ responsesLite: model.useResponsesLite },
-+						{ responsesLite: false },
- 					);
- 					retainedUserItems.push(...(userBody.input ?? []));
- 				}
-@@ -2127,32 +2526,37 @@
- 				? Array.isArray(codexBody.tools)
- 					? codexBody.tools
- 					: undefined
--				: summaryOptions.tools
-+				: remoteTools
- 					? (await import("@oh-my-pi/pi-ai/providers/openai-responses")).convertTools(
--							summaryOptions.tools,
-+							remoteTools,
- 							model.compat.supportsStrictMode,
- 							model,
- 						)
- 					: undefined;
+ 				[...messagesToSummarize, ...turnPrefixMessages, ...(includeTail ? recentMessages : [])].filter(
+@@ -2232,29 +2629,56 @@
+ 			const request = codexShaped
+ 				? buildCompactionV2RequestFromBody(model, turnBody, requestOptions)
+ 				: buildCompactionV2Request(model, turnBody, requestOptions);
 -			const trimmed = trimRemoteCompactionInputToContextWindow(
--				remoteHistory,
+-				request.input,
 -				new Tokenizer(model),
 -				model.contextWindow,
--				instructions,
--				tools,
+-				typeof request.body.instructions === "string" ? request.body.instructions : undefined,
+-				Array.isArray(request.body.tools) ? request.body.tools : undefined,
 -				{ rewriteOutputs },
 -			);
 -			if (trimmed.rewrittenOutputs > 0) {
@@ -1799,15 +1773,13 @@
 -					estimatedTokensAfter: trimmed.estimatedTokensAfter,
 -					contextWindow: model.contextWindow,
 -				});
-+			// Codex's configured window is a trigger, not the server input limit.
-+			// Preserve its full transcript, including on recovery.
 +			if (!isCodexCompactionV2Lane(model)) {
 +				const trimmed = trimRemoteCompactionInputToContextWindow(
-+					remoteHistory,
++					request.input,
 +					new Tokenizer(model),
 +					model.contextWindow,
-+					instructions,
-+					tools,
++					typeof request.body.instructions === "string" ? request.body.instructions : undefined,
++					Array.isArray(request.body.tools) ? request.body.tools : undefined,
 +					{ rewriteOutputs },
 +				);
 +				if (trimmed.rewrittenOutputs > 0) {
@@ -1821,51 +1793,44 @@
 +					});
 +				}
 +				assertRemoteCompactionInputFits(trimmed, model);
-+				remoteHistory = trimmed.input;
++				if (trimmed.input !== request.input) {
++					request.input = trimmed.input;
++					request.body.input = trimmed.input;
++				}
  			}
 -			assertRemoteCompactionInputFits(trimmed, model);
- 			const requestOptions = {
- 				sessionId: summaryOptions.sessionId,
- 				promptCacheKey: summaryOptions.remotePromptCacheKey,
-@@ -2160,12 +2564,35 @@
- 				retainedUserItems,
- 			};
- 			const request = codexBody
--				? buildCompactionV2RequestFromBody(model, { ...codexBody, input: trimmed.input }, requestOptions)
--				: buildCompactionV2Request(model, trimmed.input, instructions, {
-+				? buildCompactionV2RequestFromBody(model, { ...codexBody, input: remoteHistory }, requestOptions)
-+				: buildCompactionV2Request(model, remoteHistory, instructions, {
- 						...requestOptions,
- 						tools,
- 						reasoning: buildCompactionV2Reasoning(model, summaryOptions.thinkingLevel),
- 					});
-+			if (isCodexResponsesModel(model) && liveV2) {
+-			if (trimmed.input !== request.input) {
+-				request.input = trimmed.input;
+-				request.body.input = trimmed.input;
++			const recoveryContext = liveV2?.context;
++			if (isCodexResponsesModel(model) && recoveryContext) {
 +				// Lazy: the Codex serializer module is loaded only on the Codex compaction lane (same as buildV2Input).
 +				request.prepareCompactionRecovery = async () =>
 +					(await import("@oh-my-pi/pi-ai/providers/openai-codex-responses")).buildTransformedCodexRequestBody(
 +						model,
-+						liveV2.context,
++						recoveryContext,
 +						{
 +							reasoning: resolveCompactionEffort(model, summaryOptions.thinkingLevel),
 +							forceReasoningOff: summaryOptions.thinkingLevel === ThinkingLevel.Off,
-+							responsesLite: false,
++							responsesLite: compactionUsesResponsesLite(model),
++							forkEffortControls: true,
 +							sessionId: summaryOptions.sessionId,
 +							promptCacheKey: summaryOptions.promptCacheKey,
 +							providerSessionState: summaryOptions.providerSessionState,
 +						},
 +					);
-+			}
+ 			}
 +			traceCompaction({
 +				k: "summarize.request", lane: "codex-v2",
 +				initiator: summaryOptions.initiator ?? "primary", sessionId: summaryOptions.sessionId,
-+				model: model.id, messages: remoteHistory.length,
-+				systemParts: remoteSystemPrompt.length, tools: tools?.length ?? 0,
++				model: model.id, messages: request.input.length,
++				systemParts: remoteSystemPrompt.length, tools: Array.isArray(request.body.tools) ? request.body.tools.length : 0,
 +				hasLiveContext: liveV2 !== undefined,
 +			});
  			const startedAt = Date.now();
  			const remote = await withAuth(
  				apiKey,
-@@ -2176,9 +2603,20 @@
+@@ -2265,14 +2689,27 @@
  						preferWebsockets: summaryOptions.preferWebsockets,
  						codexAccessPrograms: summaryOptions.codexAccessPrograms,
  						codexCompaction: summaryOptions.codexCompaction,
@@ -1886,82 +1851,91 @@
  			reportRemoteUsage(remote.usage, startedAt);
  			preserveData = { ...preserveData, ...storeCompactionV2PreserveData(remote, model) };
  		};
-@@ -2194,12 +2632,34 @@
+ 		// The input build awaits the host's live context: a failure there falls back too.
+ 		try {
++			liveV2 = await summaryOptions.buildCachePreservingContext?.("live", model, signal);
++			remoteSystemPrompt = liveV2?.context.systemPrompt ?? remoteSystemPrompt;
+ 			const whole = await buildV2Input(true);
+ 			if (whole.hasHistory) {
+ 				await sendRemoteCompaction(
+@@ -2284,6 +2721,7 @@
  						return true;
  					},
  				);
 +
  				usedRemoteCompaction = true;
- 			} catch (err) {
- 				// A user/session abort is a cancellation, not a remote failure —
- 				// swallowing it here would downgrade Esc into "fall back to local
- 				// summarization" and keep compaction running on an aborted signal.
- 				if (signal?.aborted) throw err;
-+				traceCompaction({
-+					k: "summarize.usage",
-+					lane: "codex-v2",
-+					// A failed compaction is the record that most needs an owner: the
-+					// terminal chain-loss and retry rows are exactly what an operator
-+					// has to assign to the primary session or to one advisor.
-+					initiator: summaryOptions.initiator ?? "primary",
-+					sessionId: summaryOptions.sessionId,
-+					model: model.id,
-+					stopReason: "error",
-+					error: err instanceof Error ? err.message : String(err),
-+				});
-+				// Typed chain loss is terminal regardless of the model's native API.
-+				// Transport policy follows the effective remote lane; only serializer
-+				// selection may use the native model API.
-+				if (err instanceof CodexCompactionChainLostError) throw err;
-+				if (isCodexCompactionV2Lane(model)) {
-+					throw new CodexCompactionChainLostError(
-+						`V2 compaction failed: ${err instanceof Error ? err.message : String(err)}`,
-+					);
-+				}
- 				nativeCompactionError = selectNativeCompactionError(nativeCompactionError, err);
- 				// Claim the V1 fallback only when the V1 block below will run.
- 				logger.warn(
-@@ -2249,6 +2709,7 @@
- 					),
+ 			}
+ 		} catch (err) {
+@@ -2291,6 +2729,27 @@
+ 			// swallowing it here would downgrade Esc into "fall back to local
+ 			// summarization" and keep compaction running on an aborted signal.
+ 			if (signal?.aborted) throw err;
++			traceCompaction({
++				k: "summarize.usage",
++				lane: "codex-v2",
++				// A failed compaction is the record that most needs an owner: the
++				// terminal chain-loss and retry rows are exactly what an operator
++				// has to assign to the primary session or to one advisor.
++				initiator: summaryOptions.initiator ?? "primary",
++				sessionId: summaryOptions.sessionId,
++				model: model.id,
++				stopReason: "error",
++				error: err instanceof Error ? err.message : String(err),
++			});
++			// Typed chain loss is terminal regardless of the model's native API.
++			// Transport policy follows the effective remote lane; only serializer
++			// selection may use the native model API.
++			if (err instanceof CodexCompactionChainLostError) throw err;
++			if (isCodexCompactionV2Lane(model)) {
++				throw new CodexCompactionChainLostError(
++					`V2 compaction failed: ${err instanceof Error ? err.message : String(err)}`,
++				);
++			}
+ 			// The V2 stream retries transient failures itself (`V2_COMPACTION_MAX_RETRIES`).
+ 			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
+ 				error: err,
+@@ -2340,6 +2799,7 @@
+ 					}),
  				{ signal },
  			);
 +			traceCompaction({ k: "summarize.usage", lane: "openai-v1", model: model.id, stopReason: "compaction" });
  			reportRemoteUsage(usage, startedAt);
  			preserveData = withOpenAiRemoteCompactionPreserveData(preserveData, remote);
  		};
-@@ -2259,6 +2720,10 @@
- 			supportsOriginalDetail,
- 		);
- 		if (whole.length > 0) {
-+			traceCompaction({
-+				k: "summarize.request", lane: "openai-v1", model: model.id,
-+				messages: whole.length, systemParts: summaryOptions.remoteSystemPrompt?.length ?? 1, tools: 0,
-+			});
- 			try {
+@@ -2363,6 +2823,10 @@
+ 		try {
+ 			const whole = await buildV1Input(true);
+ 			if (whole.history.length > 0) {
++				traceCompaction({
++					k: "summarize.request", lane: "openai-v1", model: model.id,
++					messages: whole.history.length, systemParts: summaryOptions.remoteSystemPrompt?.length ?? 1, tools: 0,
++				});
  				await sendRemoteCompaction(
- 					() => sendV1(whole, !canCompactBeforeTail),
-@@ -2274,12 +2739,20 @@
+ 					() => sendV1(whole.history, whole.instructions, !canCompactBeforeTail),
+ 					async () => {
+@@ -2372,6 +2836,7 @@
  						return true;
  					},
  				);
 +
  				usedRemoteCompaction = true;
- 			} catch (err) {
- 				// A user/session abort is a cancellation, not a remote failure —
- 				// swallowing it here would downgrade Esc into "fall back to local
- 				// summarization" and keep compaction running on an aborted signal.
- 				if (signal?.aborted) throw err;
-+				traceCompaction({
-+					k: "summarize.usage",
-+					lane: "openai-v1",
-+					model: model.id,
-+					stopReason: "error",
-+					error: err instanceof Error ? err.message : String(err),
-+				});
- 				nativeCompactionError = selectNativeCompactionError(nativeCompactionError, err);
- 				logger.warn("OpenAI remote compaction failed", {
- 					error: err instanceof Error ? err.message : String(err),
-@@ -2290,8 +2763,8 @@
+ 			}
+ 		} catch (err) {
+@@ -2379,6 +2844,13 @@
+ 			// swallowing it here would downgrade Esc into "fall back to local
+ 			// summarization" and keep compaction running on an aborted signal.
+ 			if (signal?.aborted) throw err;
++			traceCompaction({
++				k: "summarize.usage",
++				lane: "openai-v1",
++				model: model.id,
++				stopReason: "error",
++				error: err instanceof Error ? err.message : String(err),
++			});
+ 			// V1 `/responses/compact` is a single fetch with no retry of its own.
+ 			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
+ 				error: err,
+@@ -2392,8 +2864,8 @@
  		}
  	}
  
@@ -1972,7 +1946,7 @@
  	let nativeSummary: string | undefined;
  	let nativeSignature: string | undefined;
  	let nativeFirstKeptEntryId = firstKeptEntryId;
-@@ -2384,28 +2857,95 @@
+@@ -2469,28 +2941,95 @@
  			if (carried.length > 0) nativeRetainedFiles = carried;
  		}
  		await ensureExtraContext();
@@ -2083,7 +2057,7 @@
  					maxTokens: Math.min(Math.floor(0.8 * reserveTokens), MAX_SUMMARY_TOKENS),
  					reasoning: resolveCompactionEffort(model, summaryOptions.thinkingLevel),
  				},
-@@ -2417,11 +2957,19 @@
+@@ -2502,11 +3041,19 @@
  					sessionId: summaryOptions.sessionId,
  					promptCacheKey: summaryOptions.promptCacheKey,
  					providerSessionState: summaryOptions.providerSessionState,
@@ -2103,7 +2077,7 @@
  			nativeSummary = remote.content;
  			nativeSignature = remote.signature;
  			nativeToolChanges = remote.toolChanges;
-@@ -2432,6 +2980,13 @@
+@@ -2517,6 +3064,13 @@
  			// swallowing it here would downgrade Esc into "fall back to local
  			// summarization" and keep compaction running on an aborted signal.
  			if (signal?.aborted) throw err;
@@ -2114,10 +2088,10 @@
 +				stopReason: "error",
 +				error: err instanceof Error ? err.message : String(err),
 +			});
- 			nativeCompactionError = selectNativeCompactionError(nativeCompactionError, err);
- 			logger.warn("Anthropic server-side compaction failed", {
- 				error: err instanceof Error ? err.message : String(err),
-@@ -2463,39 +3018,59 @@
+ 			// The Anthropic Messages provider loop retries pre-response transport
+ 			// failures itself; other hosts declaring the protocol are not assumed to.
+ 			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
+@@ -2553,39 +3107,59 @@
  		const inputTokens = getCompactionV2PreserveData(preserveData)?.usedTokens ?? 0;
  		summary = formatRemoteCompactionSummary(inputTokens);
  	} else if (isSplitTurn && turnPrefixMessages.length > 0) {
@@ -2202,7 +2176,7 @@
  			model,
  			reserveTokens,
  			apiKey,
-@@ -2557,7 +3132,11 @@
+@@ -2647,7 +3221,11 @@
  		...(shortSummary !== undefined ? { shortSummary } : {}),
  		firstKeptEntryId: nativeSummary !== undefined ? nativeFirstKeptEntryId : firstKeptEntryId,
  		tokensBefore,
@@ -2215,7 +2189,7 @@
  		preserveData: finalPreserveData,
  		...(remoteReplayThroughEntryId ? { providerReplayThroughEntryId: remoteReplayThroughEntryId } : {}),
  	};
-@@ -2577,20 +3156,60 @@
+@@ -2667,20 +3245,60 @@
  	const maxTokens = Math.min(Math.floor(0.5 * reserveTokens), MAX_SUMMARY_TOKENS); // Smaller budget for turn prefix
  
  	const llmMessages = (options?.convertToLlm ?? defaultConvertToLlm)(messages);
@@ -2381,7 +2355,7 @@
 +    prepareCompactionRecovery?: () => Promise<OpenAICodexCompactionBody>;
      serviceTier?: ServiceTier;
      /**
-      * Responses Lite transport opt-in. Normal inference defaults to full
+      * Responses Lite transport opt-in. Defaults to full Responses unless
 @@ -59,6 +61,11 @@
  /** Transport controls for a provider-native Codex V2 compaction stream. */
  export interface OpenAICodexCompactionStreamOptions extends OpenAICodexResponsesOptions {
@@ -2521,7 +2495,7 @@
  /** One physical socket, one reader, and no generation replay or provider policy. */
 --- a/pi-ai/src/providers/openai-codex-responses.ts
 +++ b/pi-ai/src/providers/openai-codex-responses.ts
-@@ -174,6 +174,7 @@
+@@ -177,6 +177,7 @@
  import {
  	isResponsesWebSocketProgressEvent,
  	ResponsesWebSocketConnection,
@@ -2529,7 +2503,7 @@
  	ResponsesWebSocketTransportError,
  } from "./responses-websocket-connection";
  import { normalizeToolCallId, redactSensitiveInObject, transformMessages } from "./transform-messages";
-@@ -193,11 +194,15 @@
+@@ -196,6 +197,8 @@
  	codexMode?: boolean;
  	toolChoice?: ToolChoice;
  	preferWebsockets?: boolean;
@@ -2537,17 +2511,8 @@
 +	prepareCompactionRecovery?: () => Promise<OpenAICodexCompactionBody>;
  	serviceTier?: ServiceTier;
  	/**
- 	 * Responses Lite transport opt-in. Normal inference defaults to full
--	 * Responses; provider-native compaction explicitly follows the model's
--	 * `useResponsesLite` flag.
-+	 * Responses, and provider-native compaction also stays on the full transport
-+	 * so it reaches the live turn's WebSocket session key -- Lite is
-+	 * connection-scoped, so opting in would key a second socket with no append
-+	 * baseline and force a full replay on every compaction.
- 	 */
- 	responsesLite?: boolean;
- 	/**
-@@ -232,6 +237,21 @@
+ 	 * Responses Lite transport opt-in. Defaults to full Responses unless
+@@ -235,6 +238,21 @@
  /** Transport controls for a provider-native Codex V2 compaction stream. */
  export interface OpenAICodexCompactionStreamOptions extends OpenAICodexResponsesOptions {
  	apiKey: string;
@@ -2569,7 +2534,7 @@
  }
  
  /** Inputs for synthesizing Codex request identity outside the normal stream path. */
-@@ -430,7 +450,6 @@
+@@ -433,7 +451,6 @@
   */
  export type CodexWebSocketSessionState = {
  	sessionId: string;
@@ -2577,7 +2542,7 @@
  	lastRequest?: RequestBody;
  	/** Last completed response; an in-progress response cannot replace the retry baseline. */
  	lastResponseId?: string;
-@@ -450,6 +469,22 @@
+@@ -453,6 +470,22 @@
  	fallbackCount: number;
  	lastFallbackAt?: number;
  	prewarmed: boolean;
@@ -2600,7 +2565,7 @@
  	stats: OpenAICodexWebSocketDebugStats;
  };
  
-@@ -1324,7 +1359,6 @@
+@@ -1327,7 +1360,6 @@
  			? getCodexWebSocketSessionState(sessionKey, transportSessionId, isolatedTransportState)
  			: sharedWebsocketState;
  	if (isolatedTransportState && websocketState && sharedWebsocketState) {
@@ -2608,7 +2573,7 @@
  		websocketState.modelsEtag = sharedWebsocketState.modelsEtag;
  	}
  	const metadataSessionId = transportSessionId ?? crypto.randomUUID();
-@@ -1540,6 +1574,16 @@
+@@ -1544,6 +1576,16 @@
  	transport: CodexTransport;
  }> {
  	const { transformedBody, websocketState } = requestContext;
@@ -2625,7 +2590,7 @@
  	if (websocketState && shouldUseCodexWebSocket(model, websocketState, options?.preferWebsockets)) {
  		const websocketRetryBudget = CODEX_WEBSOCKET_RETRY_BUDGET;
  		let websocketRetries = 0;
-@@ -1556,14 +1600,36 @@
+@@ -1559,14 +1601,36 @@
  				);
  			} catch (error) {
  				if (!(error instanceof CodexWebSocketTransportError)) throw error;
@@ -2666,7 +2631,7 @@
  				recordCodexWebSocketFailure(websocketState, activateFallback);
  				CODEX_DEBUG &&
  					logger.debug("[codex] codex websocket fallback", {
-@@ -1580,12 +1646,22 @@
+@@ -1583,12 +1647,22 @@
  					});
  					continue;
  				}
@@ -2689,7 +2654,7 @@
  	try {
  		return await openCodexSseTransport(model, requestContext, requestSetup, options, websocketState, transformedBody);
  	} catch (error) {
-@@ -1603,8 +1679,8 @@
+@@ -1606,8 +1680,8 @@
  }
  
  /**
@@ -2700,7 +2665,7 @@
   */
  export async function openCodexCompactionEventStream(
  	model: Model<"openai-codex-responses">,
-@@ -1618,23 +1694,77 @@
+@@ -1621,23 +1695,77 @@
  		requestBodyForState: RequestBody;
  		transport: CodexTransport;
  	};
@@ -2782,7 +2747,7 @@
  }
  
  async function* streamCodexCompactionEvents(
-@@ -1647,27 +1777,77 @@
+@@ -1650,27 +1778,77 @@
  		requestBodyForState: RequestBody;
  		transport: CodexTransport;
  	},
@@ -2868,7 +2833,7 @@
  				completed = true;
  				return;
  			}
-@@ -1683,54 +1863,42 @@
+@@ -1686,54 +1864,42 @@
  			) {
  				const replay = await openCodexSseTransport(model, requestContext, requestSetup, options, websocketState);
  				if (websocketState) websocketState.lastTransport = replay.transport;
@@ -2939,10 +2904,10 @@
  async function openCodexWebSocketTransport(
  	model: Model<"openai-codex-responses">,
  	options: OpenAICodexResponsesOptions | undefined,
-@@ -1744,8 +1912,22 @@
- 	requestBodyForState: RequestBody;
+@@ -1747,8 +1913,22 @@
  	transport: CodexTransport;
  }> {
+ 	const onSseEvent = codexRawEventObserver(options, model);
 -	let canAppendBeforeRequest = websocketState.canAppend === true;
 -	let chainedBody = buildCodexChainedRequestBody(requestContext.transformedBody, websocketState);
 +	// Whether THIS frame must chain is a property of the originating request, not
@@ -2964,7 +2929,7 @@
  	const websocketHeaders = createCodexHeaders(
  		requestContext.requestHeaders,
  		requestContext.accountId,
-@@ -1772,6 +1954,24 @@
+@@ -1775,6 +1955,24 @@
  	const onOwned = () => {
  		if (websocketState.acceptedSteering === steered) websocketState.acceptedSteering = undefined;
  	};
@@ -2989,7 +2954,7 @@
  	let websocketConnection = await getOrCreateCodexWebSocketConnection(
  		websocketState,
  		requestContext.turnState,
-@@ -1782,9 +1982,85 @@
+@@ -1785,9 +1983,85 @@
  	);
  	let releaseReservation = websocketConnection.reserveForRequest();
  	try {
@@ -3078,7 +3043,7 @@
  			canAppendBeforeRequest = false;
  			chainedBody = requestContext.transformedBody;
  		}
-@@ -1878,6 +2154,55 @@
+@@ -1881,6 +2155,55 @@
  				? requestContext.transformedBody.input
  				: [...chainCarriedInput, ...(websocketRequest.input ?? [])];
  		}
@@ -3134,7 +3099,7 @@
  		recordCodexTurnRequestDiagnostics(websocketState, websocketRequest, "websocket", canAppendBeforeRequest);
  		const requestBodyForState = cloneJsonTree(requestContext.transformedBody);
  		// `onPayload` may rewrite the outgoing frame (e.g. drop `stream_options` or
-@@ -1965,6 +2290,12 @@
+@@ -1976,6 +2299,12 @@
  	requestBodyForState: RequestBody;
  	transport: CodexTransport;
  }> {
@@ -3147,7 +3112,7 @@
  	const open = async (wireBody: RequestBody) => {
  		// Keep the 400 dump honest: record the body actually sent on the wire.
  		requestContext.rawRequestDump.body = wireBody;
-@@ -1998,6 +2329,9 @@
+@@ -2010,6 +2339,9 @@
  	if (replacementWireBody !== undefined) {
  		wireBody = replacementWireBody as RequestBody;
  	}
@@ -3157,7 +3122,7 @@
  	recordCodexTurnRequestDiagnostics(state, wireBody, "sse", canAppendBeforeRequest);
  	// SSE turns never chain, so later reads need only the per-turn knobs (summary
  	// delivery, service tier); copying the whole transcript would be wasted work.
-@@ -2044,7 +2378,64 @@
+@@ -2056,7 +2388,64 @@
  	slow_down: true,
  };
  
@@ -3223,7 +3188,7 @@
  	if (isOpenAIResponsesStalePreviousResponseError(error)) return true;
  	// Some Codex proxies report their own code for an expired response anchor.
  	return error instanceof Error && "code" in error && error.code === "codex_previous_response_stale";
-@@ -2666,6 +3057,12 @@
+@@ -2678,6 +3067,12 @@
  					state.lastResponseId = responseId;
  					state.lastResponseItems = replayableResponseItems;
  					state.canAppend = rawEvent.type === "response.done" || rawEvent.type === "response.completed" || steered;
@@ -3236,7 +3201,7 @@
  				} else {
  					// No response id, or replay sanitization dropped an item the server
  					// still holds. Sanitization is 1:1-or-fewer, so either case makes the
-@@ -3156,6 +3553,8 @@
+@@ -3168,6 +3563,8 @@
  
  	async #reopenWebSocketStream(state: CodexWebSocketSessionState): Promise<void> {
  		try {
@@ -3245,7 +3210,7 @@
  			const next = await openCodexWebSocketTransport(
  				this.model,
  				this.options,
-@@ -3451,7 +3850,6 @@
+@@ -3462,7 +3859,6 @@
  	if (existing) return existing;
  	const created: CodexWebSocketSessionState = {
  		sessionId,
@@ -3253,7 +3218,7 @@
  		canAppend: false,
  		fallbackCount: 0,
  		prewarmed: false,
-@@ -3467,17 +3865,13 @@
+@@ -3478,17 +3874,13 @@
  
  function recordCodexWebSocketFailure(state: CodexWebSocketSessionState, activateFallback: boolean): void {
  	resetCodexWebSocketAppendState(state);
@@ -3273,7 +3238,7 @@
  		state.fallbackCount += 1;
  	}
  }
-@@ -3500,10 +3894,9 @@
+@@ -3511,10 +3903,9 @@
  	state: CodexWebSocketSessionState | undefined,
  	preferWebsockets?: boolean,
  ): boolean {
@@ -3286,7 +3251,7 @@
  	// Env val > Preference
  	const envVal = getOpenAICodexWebSocketEnvValue();
  	if (envVal !== undefined) return envVal;
-@@ -3753,6 +4146,31 @@
+@@ -3764,6 +4155,31 @@
  	service_tier: true,
  };
  
@@ -3318,7 +3283,7 @@
  /**
   * Shape the next websocket turn's request body: when the session's strict
   * history prefix is intact and request options other than the per-turn
-@@ -3765,14 +4183,109 @@
+@@ -3776,14 +4192,109 @@
   * Entering or leaving `ultrafast` still breaks the chain: that tier is a
   * separate serving path, and codex-rs sends a full `response.create` across
   * such a switch rather than a `previous_response_id` delta.
@@ -3429,7 +3394,7 @@
  	const appendInput = chainable
  		? buildResponsesDeltaInput(
  				state.lastRequest,
-@@ -3825,11 +4338,25 @@
+@@ -3836,11 +4347,25 @@
  interface CodexWebSocketConnectionOptions {
  	captureResponseHeaders?: boolean;
  	onHandshakeHeaders?: (headers: Headers) => void;
@@ -3455,7 +3420,7 @@
  	#channel: ResponsesWebSocketConnection;
  	#headers: Record<string, string>;
  	#pendingRequests = 0;
-@@ -3854,6 +4381,7 @@
+@@ -3865,6 +4390,7 @@
  			},
  			inspectUpgradeResponse: options.captureResponseHeaders,
  			onHandshakeHeaders: options.onHandshakeHeaders,
@@ -3463,7 +3428,7 @@
  			controlFrames: {
  				consume: frame => {
  					if (typeof frame.type === "string" && frame.type.startsWith("response.steer.")) {
-@@ -4138,6 +4666,24 @@
+@@ -4149,6 +4675,24 @@
  	resetCodexWebSocketAppendState(state);
  	logger.time("codexWs:newSocket");
  	state.connection = new CodexWebSocketConnection(url, headerRecord, {
@@ -3488,7 +3453,7 @@
  		onHandshakeHeaders: handshakeHeaders => {
  			updateCodexSessionMetadataFromHeaders(turnState, state, handshakeHeaders);
  		},
-@@ -4647,6 +5193,24 @@
+@@ -4658,6 +5202,24 @@
  	return payloads;
  }
  
@@ -3563,7 +3528,7 @@
  				);
  			};
  			socket.onmessage = event => this.#handleMessage(event.data);
-@@ -526,7 +542,7 @@
+@@ -528,7 +544,7 @@
  		}
  	}
  
@@ -3572,7 +3537,7 @@
  		if (this.#closedError) return;
  		this.#closedError = error;
  		const socket = this.#socket;
-@@ -537,6 +553,7 @@
+@@ -539,6 +555,7 @@
  		this.#stopHeartbeat();
  		this.#push(error);
  		this.#options.controlFrames?.closed(error);
@@ -3582,7 +3547,7 @@
  		socket.onmessage = null;
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
-@@ -933,6 +933,8 @@
+@@ -999,6 +999,8 @@
       * interrupted-thinking quotes convert only for an eligible reader.
       */
      convertMessagesToLlm(messages: AgentMessage[], signal?: AbortSignal, model?: Model<import("@oh-my-pi/pi-ai").Api> | undefined): Promise<Message[]>;
@@ -3619,7 +3584,7 @@
 +export declare function createContextNotesMessage(revision: ContextNotesUpdate): CustomMessage;
 --- a/pi-coding-agent/dist/types/session/session-maintenance.d.ts
 +++ b/pi-coding-agent/dist/types/session/session-maintenance.d.ts
-@@ -125,6 +125,10 @@
+@@ -127,6 +127,10 @@
      prepareImageDescriptions(messages: AgentMessage[], model: Model, signal?: AbortSignal): Promise<void>;
      /** The provider context a live turn sends for `summarized` + `retained`, cut to the `summarized` range, as `model` reads it. */
      buildLiveProviderContext(summarized: AgentMessage[], retained: AgentMessage[], signal: AbortSignal | undefined, model: Model): Promise<Context>;
@@ -3658,7 +3623,7 @@
  Keep the notebook a compact, current index: task state, decisions, changed files, evidence, blockers, and next steps, one line per item without copied logs or file bodies. Replace stale entries rather than appending, so the notebook stays well under its 16 KiB bound.
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -503,6 +503,7 @@
+@@ -525,6 +525,7 @@
  	USER_INTERRUPT_LABEL,
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
@@ -3666,7 +3631,7 @@
  import { ModelControls, type ModelControlsHost } from "./model-controls";
  import {
  	isPrewalkPlanNudge,
-@@ -978,6 +979,7 @@
+@@ -1018,6 +1019,7 @@
  
  type ScheduledAgentContinueRequest = {
  	schedulerToken: number;
@@ -3674,7 +3639,7 @@
  	options: ScheduledAgentContinueOptions;
  };
  
-@@ -2249,6 +2251,13 @@
+@@ -2353,6 +2355,13 @@
  		// the transition before building the turn from a consistent contract.
  		void this.whenWorkPoolYieldSettled()
  			.then(() => {
@@ -3688,7 +3653,7 @@
  				// Synchronous ownership check, atomic with the dispatch below:
  				// agent.prompt() claims streaming with no await in between, and the
  				// yield contract above mutates synchronously, so no install can
-@@ -2272,6 +2281,7 @@
+@@ -2376,6 +2385,7 @@
  				// Background deliveries queued meanwhile ride this turn instead of starting the next one.
  				delivery = this.yieldQueue.takeIdle();
  				const delivered = delivery.messages;
@@ -3696,7 +3661,7 @@
  				return this.agent.prompt(
  					delivered.length > 0 ? [...records, ...this.#withPreludeGuide(delivered)] : records,
  				);
-@@ -3027,6 +3037,7 @@
+@@ -3146,6 +3156,7 @@
  				let turnError: unknown;
  				const inFlightEpoch = this.#beginInFlight();
  				try {
@@ -3704,7 +3669,7 @@
  					await this.agent.prompt(messages.length === 1 ? first : messages);
  				} catch (error) {
  					turnError = error;
-@@ -3087,7 +3098,8 @@
+@@ -3228,7 +3239,8 @@
  			const keepPeerMessages =
  				boundary === "stop" && (this.#ircWakeHolds > 0 || this.#ircWakeTurnObserver !== undefined);
  			let hasDelivery = false;
@@ -3714,7 +3679,7 @@
  			queued.push(...this.yieldQueue.drainLazy());
  			// Tool-surface changes a call made (an `o2ctl mcp` mount) reach the next model call, not the next prompt.
  			if (boundary === "work") queued.push(...this.#tools.takeStepNotices());
-@@ -3538,6 +3550,9 @@
+@@ -3703,6 +3715,9 @@
  				}
  				return { ...live, messages: live.messages.slice(0, cut) };
  			},
@@ -3724,7 +3689,7 @@
  			obfuscateTextForProvider: text => this.#obfuscateTextForProvider(text),
  			obfuscatePreparationForProvider: preparation => this.#obfuscatePreparationForProvider(preparation),
  			getPromptCacheKeyForModel: model => this.getPromptCacheKeyForModel(model),
-@@ -6272,7 +6287,15 @@
+@@ -6597,7 +6612,15 @@
  		coalescedSources: Set<string>,
  		onStart?: () => void,
  	): Promise<AgentContinueOutcome> {
@@ -3740,7 +3705,7 @@
  			// During an automatic-retry saga the primary model's selector cooldown
  			// can expire while a chain-tail fallback is still mid-backoff. Restoring
  			// the primary then would reset the retry budget and re-enter a model
-@@ -6280,8 +6303,9 @@
+@@ -6605,8 +6628,9 @@
  			// for retries; the primary can still be restored on the next user
  			// prompt or after the saga terminates.
  			const isAutomaticRetry = request.options.source === "automatic-retry";
@@ -3752,7 +3717,7 @@
  				return { status: "skipped", reason: "post-restore-unavailable" };
  			}
  			// A cooldown-expiry revert can drop the active window below the
-@@ -6291,7 +6315,7 @@
+@@ -6616,7 +6640,7 @@
  			// predictably oversized request to the reverted (smaller) model.
  			if (reverted) {
  				await this.#maintenance.runPrePromptCompactionIfNeeded([]);
@@ -3761,7 +3726,7 @@
  					return { status: "skipped", reason: "post-restore-unavailable" };
  				}
  			}
-@@ -6300,12 +6324,14 @@
+@@ -6625,12 +6649,14 @@
  					return { status: "skipped", reason: "session-unavailable" };
  				}
  			}
@@ -3777,7 +3742,7 @@
  					await this.agent.continue(signal, { queuedOnly: request.options.queuedOnly });
  					return { status: "completed" };
  				} catch (error) {
-@@ -6346,6 +6372,8 @@
+@@ -6671,6 +6697,8 @@
  	#scheduleAgentContinue(options: ScheduledAgentContinueOptions): void {
  		const request: ScheduledAgentContinueRequest = {
  			schedulerToken: ++this.#agentContinueSchedulerToken,
@@ -3786,7 +3751,7 @@
  			options,
  		};
  		logger.debug("agent.continue scheduled", {
-@@ -6451,7 +6479,7 @@
+@@ -6776,7 +6804,7 @@
  			},
  			{
  				delayMs: options.delayMs,
@@ -3795,7 +3760,7 @@
  				onSkip: reason => {
  					releasePending(true);
  					this.#skipAgentContinue(reason, request);
-@@ -9153,6 +9181,35 @@
+@@ -9533,6 +9561,35 @@
  		return message;
  	}
  
@@ -3831,7 +3796,7 @@
  	#buildEvalStateContextMessage(): CustomMessage | undefined {
  		const session = this.#evalToolSession;
  		if (!session) return undefined;
-@@ -9200,6 +9257,16 @@
+@@ -9580,6 +9637,16 @@
  		return await this.#providerBoundary.convertMessagesToLlm(readable, model, signal);
  	}
  
@@ -3848,7 +3813,7 @@
  	/** Apply session-level stream hooks to a direct side request. */
  	prepareSimpleStreamOptions(options: SimpleStreamOptions, provider = "anthropic"): SimpleStreamOptions {
  		return this.#providerBoundary.prepareSimpleStreamOptions(options, provider);
-@@ -10866,17 +10933,28 @@
+@@ -11274,17 +11341,28 @@
  		// directly (auto-continue, queued-hidden drain) are autonomous and
  		// deliberately do not claim it.
  		const generation = this.#promptGeneration;
@@ -3877,8 +3842,8 @@
 +			if (!isCurrent()) return false;
  			// A capped session hands the prompt back rather than start a run whose first request it refuses; refusing
  			// before the judges spares their calls and keeps `escalate` from moving a task that will not run.
- 			if (this.#refuseOverCostCap()) return false;
-@@ -10891,6 +10969,9 @@
+ 			const refusal = this.#refuseOverCostCap();
+@@ -11300,6 +11378,9 @@
  						() => this.#promptGeneration === generation,
  					)
  				: undefined;
@@ -3888,14 +3853,14 @@
  			if (!(await logger.time("prompt:usagePreflight", () => this.#runUsageAwarePreflightForNextModelCall())))
  				return false;
  			// Flush any pending bash messages before the new prompt
-@@ -12238,6 +12319,7 @@
+@@ -12680,6 +12761,7 @@
  			this.#recovery.setAcceptTerminalEmptyStop(acceptTerminalEmptyStop);
  			const prepared = await this.#prepareUserAuthoredWake(message, setupAbort.signal, sessionGeneration);
  			if (!prepared) return false;
 +			this.#flushPendingContextNotes();
- 			const run = this.agent.prompt(prepared.length > 1 ? prepared : message);
- 			// No dispatch-live wake here: an agent-initiated turn has no
- 			// client promptTurn, so steers parked on a dispatching CLIENT
+ 			// Like a user prompt on a kept-alive subagent, this turn has no task executor
+ 			// watching it: observe it so a consumed parent steer reaches the parent (#21768).
+ 			// A pooled turn owns the worker's yield contract.
 --- a/pi-coding-agent/src/session/context-notes.ts
 +++ b/pi-coding-agent/src/session/context-notes.ts
 @@ -1,4 +1,5 @@
@@ -4000,7 +3965,7 @@
  import { buildSessionMetadata } from "./session-metadata";
  import type { YieldQueue } from "./yield-queue";
  
-@@ -2603,6 +2607,59 @@
+@@ -2624,6 +2628,59 @@
  		}
  	}
  
@@ -4060,7 +4025,7 @@
  	async #maintainAdvisorContext(
  		advisor: ActiveAdvisor,
  		incoming: AgentMessage,
-@@ -2892,13 +2949,18 @@
+@@ -2913,13 +2970,18 @@
  						thinkingLevel: advisorCompactionThinkingLevel,
  						convertToLlm: messages => this.#host.convertToLlmForSideRequest(messages, candidate),
  						isUserAuthored: isUserAuthoredMessage,
@@ -4205,7 +4170,7 @@
  
 --- a/pi-coding-agent/src/session/session-maintenance.ts
 +++ b/pi-coding-agent/src/session/session-maintenance.ts
-@@ -34,6 +34,7 @@
+@@ -35,6 +35,7 @@
  	type CompactionSettings as EngineCompactionSettings,
  	effectiveReserveTokens,
  	invalidateMessageCache,
@@ -4213,7 +4178,7 @@
  	isTranscriptUsageAnchor,
  	ManualCompactionNoOpError,
  	NativeCompactionError,
-@@ -71,6 +72,7 @@
+@@ -77,6 +78,7 @@
  import { replaysNativeResponsesHistory } from "@oh-my-pi/pi-ai/providers/openai-shared";
  import { openAIResponsesReplaysNativeHistory } from "@oh-my-pi/pi-ai/providers/openai-responses-state";
  import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
@@ -4221,15 +4186,15 @@
  import { resolvePromptCacheLookback } from "@oh-my-pi/pi-catalog/compat/prompt-cache-lookback";
  import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
-@@ -130,6 +132,7 @@
+@@ -162,6 +164,7 @@
  	pendingRetainedPromptsBlock,
  	RETAINED_PROMPT_BUDGET_KEY,
  } from "./session-context";
 +import { prefixCarriesCompactionSummary, sharesActivePromptCacheIdentity } from "./session-provider-boundary";
  import type { CompactionEntry, SessionEntry } from "./session-entries";
- import type { HandoffGenerationOptions } from "./session-handoff";
  import type { SessionManager } from "./session-manager";
-@@ -597,6 +600,12 @@
+ import { isPersistenceTruncatedString } from "./session-persistence";
+@@ -625,6 +628,12 @@
  		signal: AbortSignal | undefined,
  		model: Model,
  	): Promise<Context>;
@@ -4242,7 +4207,7 @@
  	obfuscateTextForProvider(text: string | undefined): string | undefined;
  	obfuscatePreparationForProvider(preparation: CompactionPreparation): CompactionPreparation;
  	/** Gated cache identity: the agent's explicit key, else the Task family key when `model` opts in. */
-@@ -1908,7 +1917,7 @@
+@@ -2268,7 +2277,7 @@
  			) {
  				this.#host.emitNotice(
  					"warning",
@@ -4251,9 +4216,9 @@
  					"compaction",
  				);
  				try {
-@@ -2597,6 +2606,14 @@
- 		const method = resolveSpeculationMethod(model, settings, {
+@@ -2967,6 +2976,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
+ 			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
 +		// The Codex V2 compaction lane is chain-only: it refuses to send a frame
 +		// that cannot carry `previous_response_id`. A speculation deliberately runs
@@ -4266,9 +4231,9 @@
  		if (!method) return;
  		this.#startSpeculationRun(contextTokens, method);
  	}
-@@ -2746,6 +2763,14 @@
- 		const method = resolveSpeculationMethod(model, settings, {
+@@ -3123,6 +3140,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
+ 			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
 +		// The Codex V2 compaction lane is chain-only: it refuses to send a frame
 +		// that cannot carry `previous_response_id`. A speculation deliberately runs
@@ -4281,7 +4246,7 @@
  		if (!method) return false;
  		const thresholdTokens = resolveThresholdTokens(contextWindow, settings);
  		const graceCapTokens = Math.min(
-@@ -2829,8 +2854,11 @@
+@@ -3209,8 +3234,11 @@
  			if (compactionPrep.kind === "fromHook") return clear();
  			const candidates = this.#getCompactionModelCandidates(
  				this.#host.modelRegistry.getAvailable(),
@@ -4295,7 +4260,7 @@
  					: undefined,
  			);
  			if (candidates.length === 0) return clear();
-@@ -4207,6 +4235,71 @@
+@@ -4679,6 +4707,71 @@
  			this.#host.convertToLlmForSideRequest(messages, candidate, { withImageDescriptions: !!describeFor });
  	}
  
@@ -4367,7 +4332,7 @@
  	async #compactWithFallbackModel(
  		method: CompactionMethod,
  		preparation: CompactionPreparation,
-@@ -4250,6 +4343,9 @@
+@@ -4722,6 +4815,9 @@
  							? (payload, model, signal) =>
  									this.#host.extensionRunner?.emitBeforeProviderRequest(payload, model, signal)
  							: undefined,
@@ -4377,7 +4342,7 @@
  						// Route every summarization HTTP request through the
  						// session's side-stream transport so the provider
  						// concurrency cap (e.g. providers.ollama-cloud.maxConcurrency)
-@@ -6525,6 +6621,7 @@
+@@ -7318,6 +7414,7 @@
  									remoteSystemPrompt: this.#host.agent.state.systemPrompt,
  									...this.#sessionSummaryOptions(candidate, convertToLlm, telemetry),
  									initiatorOverride: "agent",
@@ -4385,7 +4350,7 @@
  									codexCompaction,
  									// On the final soft fallback, split summaries recover independently: a failed
  									// prefix does not repeat a successful history request. Other fallbacks and
-@@ -6541,9 +6638,11 @@
+@@ -7334,9 +7431,11 @@
  							);
  							break;
  						} catch (error) {
@@ -4398,7 +4363,7 @@
  
  							const message = error instanceof Error ? error.message : String(error);
  							const id = AIError.classify(
-@@ -6554,7 +6653,7 @@
+@@ -7347,7 +7446,7 @@
  								if (!nativeCompactionFailure) lastError = this.#buildCompactionAuthError();
  								break;
  							}
@@ -4407,7 +4372,7 @@
  								const nativeFailure = error instanceof NativeCompactionError;
  								logger.warn(
  									nativeFailure
-@@ -6588,9 +6687,11 @@
+@@ -7399,9 +7498,11 @@
  								retrySettings.enabled &&
  								attempt < retrySettings.maxRetries &&
  								!AIError.is(id, AIError.Flag.ContextOverflow) &&
@@ -4422,7 +4387,7 @@
  							if (!shouldRetry) {
  								if (error instanceof NativeCompactionError) {
  									nativeCompactionFailure ??= { error, provider: candidate.provider };
-@@ -6776,7 +6877,7 @@
+@@ -7580,7 +7681,7 @@
  				},
  			});
  		} catch (error) {
@@ -4431,7 +4396,7 @@
  				await this.#emitLifecycleEvent(
  					{
  						type: "auto_compaction_end",
-@@ -6808,10 +6909,11 @@
+@@ -7612,10 +7713,11 @@
  						result: undefined,
  						aborted: false,
  						willRetry: false,
@@ -4514,7 +4479,7 @@
  	/** Applies session-level stream hooks and provider defaults to a side request. */
 --- a/pi-coding-agent/src/task/executor.ts
 +++ b/pi-coding-agent/src/task/executor.ts
-@@ -1472,6 +1472,10 @@
+@@ -1531,6 +1531,10 @@
  			// rejected the context (#13211). A per-spawn override still wins.
  			"compaction.midTurnEnabled": true,
  			...overrides,

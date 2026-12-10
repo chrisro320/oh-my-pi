@@ -1,6 +1,6 @@
 --- a/src/internal-urls/history-protocol.ts
 +++ b/src/internal-urls/history-protocol.ts
-@@ -36,6 +36,8 @@
+@@ -37,6 +37,8 @@
  } from "../session/transcript-view";
  import {
  	bashExecutionToText,
@@ -9,16 +9,16 @@
  	pythonExecutionToText,
  	type BashExecutionMessage,
  	type BranchSummaryMessage,
-@@ -47,6 +49,7 @@
- } from "../session/messages";
+@@ -49,6 +51,7 @@
  import { loadSessionMessagesReadOnly } from "../session/session-loader";
  import type { SessionEntry } from "../session/session-entries";
+ import type { SessionStorage } from "../session/session-storage";
 +import { customMessageEntryMessage } from "../session/transcript/transcript-entry";
  import historyPromptDoc from "../prompts/internal-urls/history.md" with { type: "text" };
- import { artifactsDirsFromRegistry, sessionFilesFromDisk } from "./registry-helpers";
- import type {
-@@ -154,6 +157,52 @@
- 	preferredArtifactDir?: string;
+ import {
+ 	artifactsDirsFromRegistry,
+@@ -173,6 +176,52 @@
+ 	storage?: SessionStorage;
  }
  
 +const CURRENT_HISTORY_QUERY_KEYS = new Set(["detail", "budget", "turns"]);
@@ -70,7 +70,7 @@
  /**
   * `full` for `history://current/full`, `bare` for `history://current` (which
   * means the same unless an agent is named `current`), undefined for any other
-@@ -163,8 +212,8 @@
+@@ -182,8 +231,8 @@
  	const agentId = url.rawHost || url.hostname;
  	if (agentId.toLowerCase() !== "current") return undefined;
  	if (!url.pathname || url.pathname === "/") return "bare";
@@ -81,7 +81,7 @@
  	}
  	return "full";
  }
-@@ -480,10 +529,26 @@
+@@ -497,10 +546,26 @@
  		if (!branch) {
  			throw new Error("history://current/full requires a bound live session branch");
  		}

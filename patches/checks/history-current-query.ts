@@ -59,10 +59,10 @@ try {
 	assert.equal(qRange.content.includes("first turn alpha"), false, "turns=-2,-1 must exclude turn 1");
 	assert.ok(qRange.content.length <= 800, `budget=800 must cap output length, got ${qRange.content.length}`);
 
-	const qDetail = await router.resolve("history://current/full?detail=full", ctxNoThinking);
-	assert.equal(qDetail.content.includes("secret-cot-one"), false, "detail=full must omit thinking for non-thinking reader");
-	const qDetailThink = await router.resolve("history://current/full?detail=full", ctxWithThinking);
-	assert.ok(qDetailThink.content.includes("secret-cot-one"), "detail=full must include thinking for thinking reader");
+	const qDetail = await router.resolve("history://current/full?detail=thinking:full", ctxNoThinking);
+	assert.equal(qDetail.content.includes("secret-cot-one"), false, "detail=thinking:full must omit thinking for non-thinking reader");
+	const qDetailThink = await router.resolve("history://current/full?detail=thinking:full", ctxWithThinking);
+	assert.ok(qDetailThink.content.includes("secret-cot-one"), "detail=thinking:full must include thinking for thinking reader");
 
 	const qBare = await router.resolve("history://current?turns=-1", ctxNoThinking);
 	assert.ok(qBare.content.includes("third turn gamma") && !qBare.content.includes("first turn alpha"));

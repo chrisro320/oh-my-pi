@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -1105,6 +1105,24 @@
+@@ -1154,6 +1154,24 @@
      reason?: string;
      [key: string]: unknown;
  }
@@ -25,7 +25,7 @@
  export interface UserMessage {
      role: "user";
      content: string | (TextContent | ImageContent)[];
-@@ -1274,6 +1292,12 @@
+@@ -1328,6 +1346,12 @@
      disabledFeatures?: string[];
      /** Provider-reported input rewrites such as dropped bound-thinking blocks. */
      inputTransformations?: ProviderInputTransformation[];
@@ -40,7 +40,7 @@
       * requests over the same transcript replay a byte-identical prefix.
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -51,6 +51,7 @@
+@@ -52,6 +52,7 @@
  	ImageContent,
  	Message,
  	Model,
@@ -48,7 +48,7 @@
  	ProviderInputTransformation,
  	ProviderPayload,
  	ProviderSessionState,
-@@ -335,7 +336,7 @@
+@@ -341,7 +342,7 @@
  type AnthropicProviderSessionState = ProviderSessionState & { [K in (typeof LEARNED_FLAGS)[number]]: boolean } & {
  	/** Anchor re-arm generation this opaque-client state last observed (a mismatch is an unswept re-arm). */
  	fastModeRearmGeneration: number;
@@ -57,7 +57,7 @@
  	prefixDroppedThinkingBlocks: Set<string>;
  	/** Server-reported `prefix_binding_mismatch` drops already warned about. */
  	reportedPrefixDroppedThinking: Set<string>;
-@@ -666,6 +667,10 @@
+@@ -679,6 +680,10 @@
  	/** The request advertises the cache-keepalive beta (OAuth profile). */
  	cacheKeepalive?: boolean;
  	fetch?: FetchImpl;
@@ -68,7 +68,7 @@
  	maxRetryDelayMs?: number;
  	sessionId?: string;
  	/** Parent conversation of a side request; routes OpenCode's `x-opencode-session` (see `applyInferenceHeaders`). */
-@@ -1250,21 +1255,105 @@
+@@ -1266,21 +1271,105 @@
  	return undefined;
  }
  
@@ -185,7 +185,7 @@
  }
  
  /** Replay keys of the latest assistant turn's thinking: the last assistant run joined only by tool results. */
-@@ -1289,30 +1378,6 @@
+@@ -1305,30 +1394,6 @@
  	return keys;
  }
  
@@ -216,7 +216,7 @@
  /** Identify a reported drop by the dropped block's replay key, falling back to its wire path. */
  function reportedDropKey(params: MessageCreateParamsStreaming, path: string | undefined): string | undefined {
  	if (path === undefined) return undefined;
-@@ -1510,12 +1575,17 @@
+@@ -1526,12 +1591,17 @@
  				(options?.client
  					? supportsAnthropicCompactionOnClient(model, options.client)
  					: supportsAnthropicCompaction(model, baseUrl));
@@ -234,7 +234,7 @@
  			let disableStrictTools =
  				(providerSessionState?.strictToolsDisabled ?? false) || (model.compat?.disableStrictTools ?? false);
  			let dropFastMode = providerSessionState?.fastModeDisabled ?? false;
-@@ -2750,7 +2820,13 @@
+@@ -2777,7 +2847,13 @@
  						logger.warn("anthropic: thinking prefix changed, stripping bound thinking and retrying", routeLog);
  						prefixBindingRetryAttempted = true;
  						prefixMismatchBehavior = undefined;
@@ -249,7 +249,7 @@
  						await replay("forfeit");
  						continue;
  					}
-@@ -3197,7 +3273,12 @@
+@@ -3251,7 +3327,12 @@
  	// Disable Bun's native ~300s pre-response fetch timeout (#2422): the client arms its own.
  	const fetchOptions: AnthropicFetchOptions = { ...buildClaudeCodeTlsFetchOptions(model, baseUrl), timeout: false };
  	// Compression sits beneath the cch rewriter, which must hash the uncompressed body.
@@ -265,7 +265,7 @@
  	const result = (
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -1377,6 +1377,25 @@
+@@ -1427,6 +1427,25 @@
  	[key: string]: unknown;
  }
  
@@ -291,7 +291,7 @@
  export interface UserMessage {
  	role: "user";
  	content: string | (TextContent | ImageContent)[];
-@@ -1558,6 +1577,12 @@
+@@ -1613,6 +1632,12 @@
  	disabledFeatures?: string[];
  	/** Provider-reported input rewrites such as dropped bound-thinking blocks. */
  	inputTransformations?: ProviderInputTransformation[];

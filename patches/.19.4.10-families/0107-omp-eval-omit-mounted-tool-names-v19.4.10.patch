@@ -1,6 +1,6 @@
 --- a/src/session/session-tools.ts
 +++ b/src/session/session-tools.ts
-@@ -1025,8 +1025,7 @@
+@@ -1069,8 +1069,7 @@
  			findHintVisible: this.getEnabledToolNames().includes("find"),
  			evalPreludes: this.#host.evalPreludes(),
  			sessionAgents: this.#host.sessionAgents(),
@@ -10,11 +10,10 @@
  			perCallModelAdvertisement: getPerCallModelAdvertisement(
  				this.#host.settings,
  				this.#host.model(),
-@@ -1225,6 +1224,21 @@
- 		}
+@@ -1271,6 +1270,21 @@
  		return [...names];
  	}
-+
+ 
 +	#advertisedEvalToolNames(): string[] {
 +		const mounted = this.#toolCommands?.mountedNames;
 +		const names = new Set<string>();
@@ -29,6 +28,7 @@
 +		}
 +		return [...names];
 +	}
- 
++
  	/**
  	 * Whether a registry entry came from a built-in factory.
+ 	 *

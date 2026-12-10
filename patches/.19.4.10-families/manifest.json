@@ -1,60 +1,60 @@
 {
   "schema_version": 1,
-  "version": "19.4.4",
+  "version": "19.4.10",
   "upstream_commit": "c308970263ae13744ea15ab67302e3dac840e266",
   "archives": [
     {
       "name": "@oh-my-pi/pi-agent-core",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-agent-core/-/pi-agent-core-19.4.4.tgz",
-      "integrity": "sha512-kXeCuUYffdSKSEgSOjtAJEvuLE8eYf44I8PM9OSDMk2tg6YJ+cxFUsft8aTWvtzo6d1S+3oFjPYAg4r89XcWpw==",
-      "sha1": "65936a824537c91d7e544d4bbdc1cc861153d5ee",
-      "sha256": "b135de0bc1d897623b2e18ce7687894845ac57ef0cb16de7f4be3f5e36baec9d",
-      "bytes": 369406,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-agent-core/-/pi-agent-core-19.4.10.tgz",
+      "integrity": "sha512-yhff+H/ZxWsTRpiG1IVBxzj3q4suBCD+jYVq3xGR9DR1CDinKP7l8H/rknQweBT0DC/fv82WtA6Yhlev9oJm2Q==",
+      "sha1": "0fe9fff380de7d286dcdad8f6a43e1ec1c4653e0",
+      "sha256": "10f55967440918d91c58911544eb715cd2b3487ad35fac626e958f14ee8603c1",
+      "bytes": 386506,
       "package": "pi-agent-core"
     },
     {
       "name": "@oh-my-pi/pi-ai",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-ai/-/pi-ai-19.4.4.tgz",
-      "integrity": "sha512-qX7RM5UCG/n0kT4dYSq2yVuHYo5WIEfni6vI7CyrwBuR0lzugFRAt15aH7d6tpcCndJL8zrt/tlLvxe4MefK1A==",
-      "sha1": "c9fc315189d185c2f1c8fd0d6f1a06fe5c4311c2",
-      "sha256": "e1729eca0c14c7dd32d0e9b4b4e0160e3cd8de54b276a569dc402366111334cd",
-      "bytes": 2204631,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-ai/-/pi-ai-19.4.10.tgz",
+      "integrity": "sha512-++FfvoWgEBu6mx+lFTW+eEMstYNR1RytCkWRZnHhsQQkDdMcwJ3yyNncVO2B8EjGwDL0xr+qUU22tOg5GGwG5w==",
+      "sha1": "0db795b22da5c354e828ffa1a3cc18950660d50d",
+      "sha256": "0ca9513319c79e11aa7df792b187abfeb9547bab61d238654f4ef8e3b2571cbb",
+      "bytes": 2268465,
       "package": "pi-ai"
     },
     {
       "name": "@oh-my-pi/pi-catalog",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-catalog/-/pi-catalog-19.4.4.tgz",
-      "integrity": "sha512-etVrqdSiWU0KP2Kvzdk8uhXIjZ89M8rDFH/nebwvacC4TzTLlKbP1QEBpjyiVhcL4lKnnAWOCnHIji3eU2mTOQ==",
-      "sha1": "fef0527cbb0f65e1f4849dc955416694bc902baa",
-      "sha256": "e569ddccab9257042c60cddc7b1d35b18de576ff9f7be0e2b51ef61d1a71b607",
-      "bytes": 1078821,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-catalog/-/pi-catalog-19.4.10.tgz",
+      "integrity": "sha512-wUR955OfY+M93fQJ2xVf9XpsLojx+1u6bmYgYU81+2D4yiFyXtAvwx9jWfJPkGGvXQPu4KsUYXKVAGZG32qoSw==",
+      "sha1": "08055050bb2746dd682676089b816cdd80f74e68",
+      "sha256": "9b4993f18a673edd59a260bf18ddfa37a7e472bf87df4c9a2ecc8da3846eb302",
+      "bytes": 1092155,
       "package": "pi-catalog"
     },
     {
       "name": "@oh-my-pi/pi-coding-agent",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.4.4.tgz",
-      "integrity": "sha512-7cd4zYWz9IeWD4sSSPwbuux7r3JEbX7XER78ptO+Eo9zRq875KIcbTU0Og10MpPLrN5/GgULLusiIFYnkS0ZQQ==",
-      "sha1": "ab28d248b0e2b2e59a429beac25fee5f9325049a",
-      "sha256": "617b649528fae72dbb0b2077ff19ae8e065c288c10dec252cbd0eb086a48d146",
-      "bytes": 21015891,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.4.10.tgz",
+      "integrity": "sha512-VHDnSh7VNP8plft+1aDgyBIsd0lGyBhPTCTWZxnbaK96ekc0/xlPMn4oZMaQYB6XFr5VmKhY+gvtegazzEQasQ==",
+      "sha1": "43b627167f3abf904cbc3b1cd4e07da039edba35",
+      "sha256": "12d0a46728b840e141d4902a3e408c9ad20d1c95a7509be9d37e1e52ce95fe66",
+      "bytes": 21643263,
       "package": "pi-coding-agent"
     },
     {
       "name": "@oh-my-pi/pi-tui",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-tui/-/pi-tui-19.4.4.tgz",
-      "integrity": "sha512-Ok4x+DV9KMSSXkL3L6fFazV2ZVZs1bdFrdkzCDPVXH8P9FVcTzn1yKlNB+5NeS/GOIHDyi7wGuTa679i1IO5xA==",
-      "sha1": "fb1e8796af27ee19b00710d05f78264f81122150",
-      "sha256": "7b688ac05263389b6597ac0bdbee3ab6c1ba9dbf97af8e94a670ac8b1659311d",
-      "bytes": 590366,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-tui/-/pi-tui-19.4.10.tgz",
+      "integrity": "sha512-wJyx8X/b8BUf/BQ2gK76FLzVQgNDPOX5ayId8yyOZpeP1kfdvdxOE4mIYGdqyPfHfzLLFq7tQKaN4pRvpIlVbw==",
+      "sha1": "4a8baa85dfac2d3b147875fad0be414e2f3cbb20",
+      "sha256": "cb86f9b721af2cc699f2eb4ed49432a6175ca152acd2091d09d03c369b7157ca",
+      "bytes": 605732,
       "package": "pi-tui"
     },
     {
       "name": "@oh-my-pi/snapcompact",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-19.4.4.tgz",
-      "integrity": "sha512-MVQiLTPIWcfmUnbufxuoKXkLFK/PFgT3wpgFxsXWOtGBEMIjc8hjz4Y/YTyJGEz06rF8qWlRFobbYNuOsZMiDg==",
-      "sha1": "2fb3eb332c496c1da0593bac62485a46282fb382",
-      "sha256": "80cdd39afee126ae7104f88a7c29d77c58411ecc27bb199eac9c9bbdf57c990c",
-      "bytes": 58319,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-19.4.10.tgz",
+      "integrity": "sha512-mYs2eG2n79ut2Yvx3p2McVBTt7SV46qk05zT9e0B9b73WF6OW4hl9aA5tYNWn+3nZaVyQnO6I5wTztfZEnO2jg==",
+      "sha1": "b667e522036c414bd099b0e8ef430bd7ff9bc5c6",
+      "sha256": "2808da3b416dfdcb355b4b28baa8337d6cb13170a98a792db9f874321802e2e5",
+      "bytes": 59441,
       "package": "snapcompact"
     }
   ],
@@ -97,8 +97,8 @@
         "pi-coding-agent/src/thread/session-mirror.ts",
         "pi-coding-agent/src/thread/session-publisher.ts"
       ],
-      "patch": ".19.4.4-families/0105-omp-usage-scoped-polling-v19.4.4.patch",
-      "sha256": "bb9c4b343ce352ef1a49e8ae4fe2e3c49fc53a3f4d5ce39f266968844bdef279"
+      "patch": ".19.4.10-families/0105-omp-usage-scoped-polling-v19.4.10.patch",
+      "sha256": "3ddb9b91e3f0b419b58da79a24bfcf49782790d2fdc6e498c653591ef0716abf"
     },
     {
       "id": "family-image-budget-snapcompact",
@@ -110,8 +110,8 @@
         "pi-catalog/src/compat/rules.json",
         "pi-catalog/src/compat/rules/providers/image-budget.kdl"
       ],
-      "patch": ".19.4.4-families/family-image-budget-snapcompact-v19.4.4.patch",
-      "sha256": "3758315e7c756e00d3044c7fc90ef934f68c7085c988dad8499b823c3f086025"
+      "patch": ".19.4.10-families/family-image-budget-snapcompact-v19.4.10.patch",
+      "sha256": "9a9ddcb0e13f95668c4fa445dfdd7993d98791a5828b2feaa12a9d9aa11bbd15"
     },
     {
       "id": "family-persistent-prefix-resume",
@@ -148,8 +148,8 @@
         "pi-coding-agent/src/session/turn-recovery.ts",
         "pi-coding-agent/src/thinking/levels.ts"
       ],
-      "patch": ".19.4.4-families/family-persistent-prefix-resume-v19.4.4.patch",
-      "sha256": "0a53b672f960d9e16e1a3bdf6dbaf939f3158fa96ef6d6ebca90b2ae991139d8"
+      "patch": ".19.4.10-families/family-persistent-prefix-resume-v19.4.10.patch",
+      "sha256": "18956e1c51547ab3ef61c7ff4b452b90560341a7ef95325a37136d7c09ca0298"
     },
     {
       "id": "0046-omp-supersede-warm-prefix-guard",
@@ -160,8 +160,8 @@
       "paths": [
         "pi-coding-agent/src/session/session-maintenance.ts"
       ],
-      "patch": ".19.4.4-families/0046-omp-supersede-warm-prefix-guard-v19.4.4.patch",
-      "sha256": "3dbc0e0ab93115e915dd937251aec108fe089a38134e30004202f2f00416bf52"
+      "patch": ".19.4.10-families/0046-omp-supersede-warm-prefix-guard-v19.4.10.patch",
+      "sha256": "d56799f97510dd12b3397445a959fd7a0283cc1428bb36f7e9d5e64d10e8abd7"
     },
     {
       "id": "0069-omp-codex-effort-history-resume",
@@ -174,8 +174,8 @@
         "pi-ai/src/providers/openai-codex-responses.ts",
         "pi-ai/src/types.ts"
       ],
-      "patch": ".19.4.4-families/0069-omp-codex-effort-history-resume-v19.4.4.patch",
-      "sha256": "cb5841bff191302bdd148900cc7e57aaed3b32948fc3161562ecf0363686a1da"
+      "patch": ".19.4.10-families/0069-omp-codex-effort-history-resume-v19.4.10.patch",
+      "sha256": "341c2d0e9b5369e7977a8055a52c695af0a8504ec223f2602c786935ecbce059"
     },
     {
       "id": "0074-omp-anthropic-context-cache-boundaries",
@@ -187,8 +187,8 @@
         "pi-ai/src/providers/anthropic-images.ts",
         "pi-ai/src/providers/anthropic.ts"
       ],
-      "patch": ".19.4.4-families/0074-omp-anthropic-context-cache-boundaries-v19.4.4.patch",
-      "sha256": "878635b43652a3b753393648dd2d9acc64764ea386675d6aa98df48c822ab8b2"
+      "patch": ".19.4.10-families/0074-omp-anthropic-context-cache-boundaries-v19.4.10.patch",
+      "sha256": "43ea361e6f73ad4cdebfb83526a4f00153a2e3d636dc8bfb50ab5656e46d6dc5"
     },
     {
       "id": "family-input-translation",
@@ -249,8 +249,8 @@
         "pi-coding-agent/src/ui/overlays/pickers/transcript-turns.tsx",
         "pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
       ],
-      "patch": ".19.4.4-families/family-input-translation-v19.4.4.patch",
-      "sha256": "d71fbb0bb7586eb33164b7fbd5919fdc7778b0b24bc1c5bdd7119966f3dbeb54"
+      "patch": ".19.4.10-families/family-input-translation-v19.4.10.patch",
+      "sha256": "5a8b5b1d2b5c9168fd3cd7c82f0c048e2f9984536a8bc582f8a132e9d83a9b30"
     },
     {
       "id": "family-compaction",
@@ -295,8 +295,8 @@
         "pi-coding-agent/src/session/session-provider-boundary.ts",
         "pi-coding-agent/src/task/executor.ts"
       ],
-      "patch": ".19.4.4-families/family-compaction-v19.4.4.patch",
-      "sha256": "858e5254dc0c4b4b0fb97a904aa2e89e49319690ea6c51ac666bf825131f80e2"
+      "patch": ".19.4.10-families/family-compaction-v19.4.10.patch",
+      "sha256": "558ba9aaea3590140f1256457fce03e5d85cfda45245f0502793c056e348272f"
     },
     {
       "id": "0090-omp-oauth-durable-refresh",
@@ -305,22 +305,26 @@
         "0090"
       ],
       "paths": [
+        "pi-ai/dist/types/auth-broker/hybrid-store.d.ts",
         "pi-ai/dist/types/auth-broker/remote-store.d.ts",
         "pi-ai/dist/types/auth/oauth.d.ts",
         "pi-ai/dist/types/auth/pool.d.ts",
         "pi-ai/dist/types/auth/refresh.d.ts",
+        "pi-ai/dist/types/auth/sources.d.ts",
         "pi-ai/dist/types/auth/sqlite-credential-store.d.ts",
         "pi-ai/dist/types/auth/store.d.ts",
         "pi-ai/dist/types/auth/types.d.ts",
         "pi-ai/dist/types/auth/usage.d.ts",
         "pi-ai/dist/types/error/oauth.d.ts",
         "pi-ai/dist/types/registry/oauth/anthropic.d.ts",
+        "pi-ai/src/auth-broker/hybrid-store.ts",
         "pi-ai/src/auth-broker/remote-store.ts",
         "pi-ai/src/auth/health.ts",
         "pi-ai/src/auth/oauth.ts",
         "pi-ai/src/auth/pool.ts",
         "pi-ai/src/auth/refresh.ts",
         "pi-ai/src/auth/select.ts",
+        "pi-ai/src/auth/sources.ts",
         "pi-ai/src/auth/sqlite-credential-store.ts",
         "pi-ai/src/auth/store.ts",
         "pi-ai/src/auth/types.ts",
@@ -341,8 +345,8 @@
         "pi-coding-agent/src/thread/services/auth.ts",
         "pi-coding-agent/src/ui/overlays/panels/mcp-add-wizard-model.ts"
       ],
-      "patch": ".19.4.4-families/0090-omp-oauth-durable-refresh-v19.4.4.patch",
-      "sha256": "4c2ac28c3133bed8223a16828102a7ba7cb360f288b44e389213ce2b128a3fd8"
+      "patch": ".19.4.10-families/0090-omp-oauth-durable-refresh-v19.4.10.patch",
+      "sha256": "6e18d97ddb698c7ed70a4349c104ddb2f872d3d0d5c22954df19300af98d05be"
     },
     {
       "id": "0094-omp-anthropic-thinking-drop-resume",
@@ -355,8 +359,8 @@
         "pi-ai/src/providers/anthropic.ts",
         "pi-ai/src/types.ts"
       ],
-      "patch": ".19.4.4-families/0094-omp-anthropic-thinking-drop-resume-v19.4.4.patch",
-      "sha256": "53087a652aa2dcf8bc0e8a71b5d4eb9ed210addce7acd70d412b40b93820ab16"
+      "patch": ".19.4.10-families/0094-omp-anthropic-thinking-drop-resume-v19.4.10.patch",
+      "sha256": "a35e261ea2c6b328fd5277876a45d9caee9ee78715d79978f6ec14a5b795ad67"
     },
     {
       "id": "0098-omp-tls-verify-transient-retry",
@@ -367,8 +371,8 @@
       "paths": [
         "pi-ai/src/error/flags.ts"
       ],
-      "patch": ".19.4.4-families/0098-omp-tls-verify-transient-retry-v19.4.4.patch",
-      "sha256": "534dc5ec8fce12b2bc57d09f2371705b0786645fcc42e0381fc8f233bd8de28f"
+      "patch": ".19.4.10-families/0098-omp-tls-verify-transient-retry-v19.4.10.patch",
+      "sha256": "c785e21ad043f8df25d7c4c1b28df05264d5ed4acff681c5b71c85e39e04d358"
     },
     {
       "id": "0101-omp-subagent-warm-revival-persisted-prompt",
@@ -379,8 +383,8 @@
       "paths": [
         "pi-coding-agent/src/task/executor.ts"
       ],
-      "patch": ".19.4.4-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.4.4.patch",
-      "sha256": "09578b99da77fe659da6e6971c75da6ce03c3a03185ea99c1d55c5ec45a809ba"
+      "patch": ".19.4.10-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.4.10.patch",
+      "sha256": "56f65dd70b9e06aa91fbeeceb72af2f3f9fe24c2477e1b11c825de374dbe48f1"
     },
     {
       "id": "0104-omp-rollover-answered-request",
@@ -392,7 +396,7 @@
         "pi-coding-agent/src/prompts/system/experimental-context-rollover-answered-request.md",
         "pi-coding-agent/src/session/session-context.ts"
       ],
-      "patch": ".19.4.4-families/0104-omp-rollover-answered-request-v19.4.4.patch",
+      "patch": ".19.4.10-families/0104-omp-rollover-answered-request-v19.4.10.patch",
       "sha256": "ec46fa6cb838b4fb831107d53be176da4cff830079eb5ba04464ce3b10bea846"
     },
     {
@@ -404,7 +408,7 @@
       "paths": [
         "pi-coding-agent/src/tools/context-notes.ts"
       ],
-      "patch": ".19.4.4-families/0106-omp-context-notes-same-branch-save-v19.4.4.patch",
+      "patch": ".19.4.10-families/0106-omp-context-notes-same-branch-save-v19.4.10.patch",
       "sha256": "0d1338dd3e81de10a8025f3bd685f40d55ddf4e4a0c32bb21da9a3d2283c5e49"
     },
     {
@@ -416,8 +420,8 @@
       "paths": [
         "pi-coding-agent/src/session/session-tools.ts"
       ],
-      "patch": ".19.4.4-families/0107-omp-eval-omit-mounted-tool-names-v19.4.4.patch",
-      "sha256": "ba279166c8e922abc6488eb684ae552dc8ce310ac25988a607c82a15497eb85d"
+      "patch": ".19.4.10-families/0107-omp-eval-omit-mounted-tool-names-v19.4.10.patch",
+      "sha256": "0a08d57525bb11e97974569baafdb2d2acd0851a80b53789e3ac4c89d7e4b382"
     },
     {
       "id": "0108-omp-mcp-tool-command-overflow-bound",
@@ -428,8 +432,8 @@
       "paths": [
         "pi-coding-agent/src/sdk.ts"
       ],
-      "patch": ".19.4.4-families/0108-omp-mcp-tool-command-overflow-bound-v19.4.4.patch",
-      "sha256": "3c69e5139127b97cb9a92a7d89d7ecfb6e5ad6f163860ba0efda40e6f9c01413"
+      "patch": ".19.4.10-families/0108-omp-mcp-tool-command-overflow-bound-v19.4.10.patch",
+      "sha256": "215655ba91ad3a51f8d7c4a8e8a6c289b3e144e707a6c89a7398483e81d816e6"
     },
     {
       "id": "0109-omp-history-current-query-view",
@@ -440,8 +444,8 @@
       "paths": [
         "pi-coding-agent/src/internal-urls/history-protocol.ts"
       ],
-      "patch": ".19.4.4-families/0109-omp-history-current-query-view-v19.4.4.patch",
-      "sha256": "1549fa612df33e9ee117f1666e420cb96d21ca7e4162b9118110cbc5c614c545"
+      "patch": ".19.4.10-families/0109-omp-history-current-query-view-v19.4.10.patch",
+      "sha256": "0599ee80c46ea25a9104c925d6bbf46fa995de6ab78a21dacfb89d3d6fae1c67"
     },
     {
       "id": "0110-omp-mcp-mount-scope-isolation",
@@ -456,8 +460,8 @@
         "pi-coding-agent/src/thread/services/integrations.ts",
         "pi-coding-agent/src/thread/services/mcp-remote.ts"
       ],
-      "patch": ".19.4.4-families/0110-omp-mcp-mount-scope-isolation-v19.4.4.patch",
-      "sha256": "678493be43488346930cd923f0bc95a14c9f3ff046f8b62672748b293e4fc9d6"
+      "patch": ".19.4.10-families/0110-omp-mcp-mount-scope-isolation-v19.4.10.patch",
+      "sha256": "ad28ea83c0a485dc25385361cfcbc2e223549c6e2b7dcb6489247e519f8b67bc"
     },
     {
       "id": "0111-omp-btw-collapsed-window-notes",
@@ -468,8 +472,8 @@
       "paths": [
         "pi-coding-agent/src/modes/controllers/btw-controller.ts"
       ],
-      "patch": ".19.4.4-families/0111-omp-btw-collapsed-window-notes-v19.4.4.patch",
-      "sha256": "cb99832f89043e4bf74410ebe3a47564c3b793490bafb671e171bb8adda92d49"
+      "patch": ".19.4.10-families/0111-omp-btw-collapsed-window-notes-v19.4.10.patch",
+      "sha256": "82773ccc8739bcdaeeec261fafe2b13999f32557af181b7a2a955378e7971b1e"
     }
   ],
   "upstream_adoptions": [
@@ -558,5 +562,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "c5f210b97da974477855730cff23f0f89456925bbed04406166a2a337dc403b1"
+  "candidate_tree_sha256": "b18e83306f84651992905b6bc8e8c8a1badeb6a0eb4e91f818e7fe561535fe00"
 }

@@ -64,7 +64,7 @@
  export class BtwController {
  	#activeRequest: BtwRequest | undefined;
  	#branchInFlight = false;
-@@ -1002,10 +1050,15 @@
+@@ -1005,10 +1053,15 @@
  
  	#placeNotes(store: BtwHistoryStore): void {
  		const shown = new Set(untrack(this.ctx.shell.transcript.blocks));
@@ -82,7 +82,7 @@
  			onBranch.add(entry.id);
  			if (entry.type !== "message") continue;
  			const block = this.ctx.transcriptBlocks.get(entry.message);
-@@ -1014,17 +1067,28 @@
+@@ -1017,17 +1070,28 @@
  		const notes = new Map<string, BtwNoteView>();
  		const inserts: { before: TranscriptBlock | undefined; at: number; note: BtwNoteView }[] = [];
  		for (const record of this.#historyRecords(store)) {
