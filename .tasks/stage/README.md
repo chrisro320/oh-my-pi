@@ -17,3 +17,4 @@
 - [待驗收] 11-20-omp-upgrade  OMP 升級到 19.0.1（計畫與實作同一任務） — 驗收 4/4 — 報告 .tasks/stage/11-20-omp-upgrade/report.html
 - [待驗收] 11-30-omp-1930-upgrade  OMP 升級到 19.3.0（計畫與實作同一任務） — 驗收 5/5 — 報告 .tasks/stage/11-30-omp-1930-upgrade/report.html — 延續自 11-20-omp-upgrade
 - [待驗收] 12-05-omp-1944-upgrade  OMP 升級到 19.4.4（計畫與實作同一任務） — 驗收 5/5 — 報告 .tasks/stage/12-05-omp-1944-upgrade/report.html — 延續自 11-30-omp-1930-upgrade
+- [review] 12-09-omp-19410-upgrade  OMP 升級到 19.4.10（計畫與實作同一任務） — acceptance: 4/4 — report: .tasks/stage/12-09-omp-19410-upgrade/report.html — from: 12-05-omp-1944-upgrade
