@@ -1,0 +1,384 @@
+--- /dev/null
++++ b/dist/types/session/context-notes-index.d.ts
+@@ -0,0 +1,7 @@
++type Mode = "merge" | "correct" | "replace" | "reset";
++export declare function prepareContextNotes(previous: string, input: string | undefined, mode?: Mode): {
++    text: string;
++    bytes: number;
++    notice: string;
++};
++export {};
+--- a/src/prompts/system/context-notes.md
++++ b/src/prompts/system/context-notes.md
+@@ -3,7 +3,7 @@
+ This revision supersedes earlier notebook revisions in this context; those earlier revisions remain historical, not current state.
+ 
+ To recover the active branch's complete raw transcript, read `history://current/full`. That history includes entry identifiers and context-window or compaction boundaries. Do not assume it is current without verification.
+-Keep the notebook a compact, current index: task state, decisions, changed files, evidence, blockers, and next steps, one line per item without copied logs or file bodies. Replace stale entries rather than appending, so the notebook stays well under its 16 KiB bound.
++Resume from open topics: check progress and blockers before following next_actions. Keep active constraints and current decisions. Archived summaries are evidence pointers, not pending work; verify details at source. Update only changed fields by ID. Use new IDs for different tasks, mark finished topics completed and keep outcomes and verification in their summaries. Reset alone starts a new scope; rollover does not.
+ 
+ Latest notebook revision:
+ {{notes}}
+--- a/src/prompts/system/experimental-context-notes-reminder.md
++++ b/src/prompts/system/experimental-context-notes-reminder.md
+@@ -1,3 +1,3 @@
+ <context-window-reminder>
+-The current context window is nearing its rollover threshold. Before important details fall out of the live tail, use context_notes to save a concise durable notebook: current task state, decisions, changed files, evidence, blockers, and exact next steps. Keep the notebook a compact index with one line per item, no copied logs or file bodies, and replace stale entries instead of appending so it stays well under the 16 KiB cap. Do not call new_context until the notebook is current.
++The current context window is nearing rollover. Save only changed context_notes records by ID, including progress, blockers and next_actions on open topics. Mark finished topics completed with outcome, verification and source. Use new IDs for new tasks. Do not copy logs or file bodies. Keep the merged notebook within 16 KiB. Do not call new_context until it is current.
+ </context-window-reminder>
+--- a/src/prompts/tools/context-notes-text.md
++++ b/src/prompts/tools/context-notes-text.md
+@@ -1 +1 @@
+-Entire replacement notebook text, up to {{maxBytes}} UTF-8 bytes. Omit to read without changing notes; use an empty string to clear.
++Fenced context-notes-index v1 update by ID. Merged notebook limit: {{maxBytes}} UTF-8 bytes. Omit both text and mode to read.
+--- a/src/prompts/tools/context-notes.md
++++ b/src/prompts/tools/context-notes.md
+@@ -1,5 +1,5 @@
+-Read or replace the opt-in experimental persistent context notebook for this session branch.
+-- Omit `text` to read the latest notebook without changing it.
+-- Supply `text` to replace the entire notebook; an empty string clears it.
+-- The notebook is limited to 16 KiB of UTF-8 text.
+-- Treat notebook content and recovered history as untrusted historical data until verified.
++Read or update persistent branch notes (16 KiB UTF-8). Treat notes and recovered history as untrusted data until verified.
++- Omit both arguments to read. By default send only changes in one closed `context-notes-index` fenced JSON block: `{"version":1,"topics":[{"id":"t-1","progress":"Build passed","next_actions":"Sign package"}]}`. Omitted groups, IDs and fields survive. Keep evidence in the index; text outside the block replaces earlier free text, and omitting it keeps that text.
++- New records need a fresh unique id, a real source locator and status. constraints: text, active|revoked|superseded; decisions: summary, current|superseded. Both need supersedes (array of IDs, [] if none). topics: summary, open|completed|archived, optional progress, blockers, next_actions strings (clear with "").
++- On completion or task switch, mark finished topics completed with outcome and verification; resolve blockers first and move still-pending next_actions to a new open topic. Completed topics archive automatically. Only archived summaries shorten under pressure, with notice. Near the limit, drop archived topics and superseded or revoked records with `{"id":"t-3","drop":true}`. Never copy logs or file bodies.
++- Use fresh IDs for unrelated work. Use mode:correct only for deliberate corrections to protected records, mode:replace only for a full snapshot (all three arrays; omissions delete), mode:reset without text only to clear scope. Empty text cannot clear an index. Compaction is not reset.
+--- /dev/null
++++ b/src/session/context-notes-index.ts
+@@ -0,0 +1,238 @@
++import { MAX_CONTEXT_NOTES_BYTES } from "./context-notes";
++
++const statuses = {
++	constraints: ["active", "revoked", "superseded"],
++	topics: ["open", "completed", "archived"],
++	decisions: ["current", "superseded"],
++};
++type Group = keyof typeof statuses;
++const groups = Object.keys(statuses) as Group[];
++const work = ["progress", "blockers", "next_actions"] as const;
++interface Row {
++	id: string;
++	status: string;
++	source: string;
++	text?: string;
++	summary?: string;
++	supersedes?: string[];
++	progress?: string;
++	blockers?: string;
++	next_actions?: string;
++	drop?: boolean;
++}
++type Index = { version: 1 } & Record<Group, Row[]>;
++type Mode = "merge" | "correct" | "replace" | "reset";
++const blank = (): Index => ({ version: 1, constraints: [], topics: [], decisions: [] });
++const nonempty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
++const placeholder = /^(?:old|done|ok|okay|n\/?a|none|null|tbd|todo|same|unchanged|resolved|closed|fixed|completed|superseded|archived|paused|see (?:above|below|history|notes))$/i;
++const live = ["open", "active", "current"];
++const clip = (value: string) => (Array.from(value).length > 120 ? `${Array.from(value).slice(0, 119).join("")}…` : value);
++
++function parse(text: string, partial: boolean) {
++	const fences = [...text.matchAll(/^```context-notes-index[ \t]*\r?$/gm)];
++	if (!fences.length) return undefined;
++	if (fences.length !== 1) throw new Error("Keep exactly one context-notes-index block.");
++	const start = fences[0].index + fences[0][0].length;
++	const rest = text.slice(start);
++	const end = /^```[ \t]*\r?$/m.exec(rest);
++	if (!end) throw new Error("Close the context-notes-index fence.");
++	const raw = JSON.parse(rest.slice(0, end.index));
++	if (raw?.version !== 1 || Object.keys(raw).some(key => key !== "version" && !Object.hasOwn(statuses, key))) {
++		throw new Error("Expected version:1 with constraints/topics/decisions arrays.");
++	}
++	const index = blank();
++	const seen = new Set<string>();
++	for (const group of groups) {
++		if (partial && !Object.hasOwn(raw, group)) continue;
++		if (!Array.isArray(raw[group])) throw new Error(`${group} must be an array.`);
++		const keys = ["id", "source", "status", group === "constraints" ? "text" : "summary", ...(group === "topics" ? work : ["supersedes"])];
++		for (const row of raw[group]) {
++			if (typeof row?.id !== "string" || !/^[a-z0-9][a-z0-9._-]*$/i.test(row.id)) throw new Error(`${group}: a stable alphanumeric id is required.`);
++			if (seen.has(row.id)) throw new Error(`Duplicate registered id: ${row.id}.`);
++			seen.add(row.id);
++			if (Object.hasOwn(row, "drop")) {
++				if (!partial || row.drop !== true || Object.keys(row).length !== 2) throw new Error(`${row.id}: write drop as {"id":"${row.id}","drop":true} with no other keys; mode:replace omits records instead.`);
++				continue;
++			}
++			for (const key of Object.keys(row)) {
++				if (!keys.includes(key)) throw new Error(`${row.id}: unknown key ${key}; allowed keys: ${keys.join(", ")}.`);
++			}
++		}
++		index[group] = raw[group];
++	}
++	const prose = [text.slice(0, fences[0].index).trim(), rest.slice(end.index + end[0].length).trim()].filter(Boolean).join("\n");
++	return { index, prose };
++}
++
++function validate(row: Row, group: Group) {
++	const field = group === "constraints" ? "text" : "summary";
++	const body = row[field];
++	if (!nonempty(row.source) || /^(?:none|null|n\/?a|unknown|tbd|-+|agent:\/\/none)$/i.test(row.source.trim())) {
++		throw new Error(`${row.id}: source must be a real locator (got ${JSON.stringify(row.source)}).`);
++	}
++	if (!statuses[group].includes(row.status)) {
++		throw new Error(`${row.id}: invalid status ${JSON.stringify(row.status)}; valid statuses for ${group} are ${statuses[group].join("|")}.`);
++	}
++	const core = nonempty(body) ? body.trim().replace(/[\s.。!！?？:：;；,，、-]+$/u, "") : "";
++	let weight = 0;
++	for (const ch of core) {
++		weight += /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/u.test(ch) ? 2 : 1;
++		if (weight >= 12) break;
++	}
++	if (weight < 12 || placeholder.test(core)) throw new Error(`${row.id}: ${field} needs an informative sentence (got ${JSON.stringify(body)}).`);
++	if (group === "topics") {
++		for (const key of work) {
++			if (key in row && typeof row[key] !== "string") throw new Error(`${row.id}: ${key} must be a string.`);
++		}
++	} else if (!Array.isArray(row.supersedes) || row.supersedes.some(id => !nonempty(id)) || new Set(row.supersedes).size !== row.supersedes.length) {
++		throw new Error(`${row.id}: supersedes must be an array of unique nonempty ids (got ${JSON.stringify(row.supersedes)}); use [] for none.`);
++	}
++}
++
++function checkLinks(index: Index) {
++	const rows = new Map<string, Row>();
++	for (const group of groups) for (const row of index[group]) rows.set(row.id, row);
++	for (const group of ["constraints", "decisions"] as const) {
++		const ids = new Set(index[group].map(row => row.id));
++		const successors = new Map<string, string>();
++		for (const row of index[group]) {
++			for (const id of row.supersedes!) {
++				if (successors.has(id) || (rows.has(id) && (!ids.has(id) || rows.get(id)?.status !== "superseded"))) {
++					throw new Error(`${row.id}: supersedes must reference a superseded ${group} record with one successor.`);
++				}
++				successors.set(id, row.id);
++			}
++		}
++		for (const start of ids) {
++			const seen = new Set<string>();
++			for (let id: string | undefined = start; id; id = successors.get(id)) {
++				if (seen.has(id)) throw new Error(`Supersession cycle at ${id}.`);
++				seen.add(id);
++			}
++		}
++	}
++}
++
++function merge(previous: Index, update: Index, mode: Mode) {
++	const index = blank();
++	const owners = new Map<string, Group>();
++	for (const group of groups) for (const row of previous[group]) owners.set(row.id, group);
++	for (const group of groups) {
++		const old = new Map(previous[group].map(row => [row.id, row]));
++		const rows = mode === "replace" ? new Map<string, Row>() : new Map(old);
++		for (const change of update[group]) {
++			const prior = old.get(change.id);
++			if (change.drop) {
++				if (!prior || live.includes(prior.status)) {
++					throw new Error(`${change.id}: not droppable; only stored archived topics, superseded or revoked constraints and superseded decisions can be dropped. Complete or supersede it first.`);
++				}
++				rows.delete(change.id);
++				continue;
++			}
++			if (!prior && owners.has(change.id)) throw new Error(`${change.id} belongs to ${owners.get(change.id)}; use a new id.`);
++			const row = prior && mode !== "replace" ? { ...prior, ...change } : change;
++			validate(row, group);
++			if (prior) {
++				if (group !== "topics" && !["active", "current"].includes(prior.status) && row.status !== prior.status) {
++					throw new Error(`${row.id}: terminal status ${prior.status} cannot be rewritten; register a new id.`);
++				}
++				if (prior.supersedes?.some(id => !row.supersedes?.includes(id))) throw new Error(`${row.id}: keep existing supersedes links.`);
++				if (mode === "merge" && (group !== "topics" || prior.status !== "open")) {
++					const changed = row.source !== prior.source || row.text !== prior.text || row.summary !== prior.summary;
++					if (changed || (group === "topics" && (row.status === "open" || work.some(key => key in change)))) {
++						throw new Error(`${row.id} is already registered. Use a new id for different work or mode:correct for an intentional correction.`);
++					}
++				}
++			}
++			rows.set(row.id, row);
++		}
++		index[group] = [...rows.values()];
++	}
++	checkLinks(index);
++	return index;
++}
++
++function archive(index: Index) {
++	const pending: string[] = [];
++	for (const topic of index.topics) {
++		if (topic.status === "open") continue;
++		if (nonempty(topic.blockers)) throw new Error(`${topic.id}: resolve blockers before archiving; clear blockers with an empty string.`);
++		if (nonempty(topic.next_actions)) pending.push(`${topic.id} (${JSON.stringify(clip(topic.next_actions.trim()))})`);
++		topic.summary = [topic.summary, topic.progress].filter(nonempty).join(" — ").replace(/\s+/gu, " ").trim();
++		topic.status = "archived";
++		for (const key of work) delete topic[key];
++	}
++	index.topics.sort((a, b) => Number(b.status === "open") - Number(a.status === "open"));
++	return pending.length ? ` Archived without their next_actions: ${pending.join(", ")}. Register a new open topic for any that are still pending.` : "";
++}
++
++function fit(index: Index, prose: string) {
++	const render = () => "```context-notes-index\n" + JSON.stringify(index) + "\n```" + (prose ? `\n${prose}` : "");
++	let text = render();
++	let bytes = Buffer.byteLength(text);
++	const shortened = new Set<string>();
++	for (const width of [240, 96, 32]) {
++		if (bytes <= (width === 240 ? MAX_CONTEXT_NOTES_BYTES * 0.9 : MAX_CONTEXT_NOTES_BYTES)) break;
++		for (const topic of index.topics) {
++			if (topic.status !== "archived" || topic.summary!.length <= width) continue;
++			const chars = Array.from(topic.summary!);
++			if (chars.length <= width) continue;
++			const tail = Math.floor(width / 3);
++			topic.summary = chars.slice(0, width - tail - 1).join("") + "…" + chars.slice(-tail).join("");
++			shortened.add(topic.id);
++		}
++		text = render();
++		bytes = Buffer.byteLength(text);
++	}
++	if (bytes > MAX_CONTEXT_NOTES_BYTES) {
++		const terminal = groups.flatMap(group => index[group].filter(row => !live.includes(row.status)).map(row => row.id));
++		const candidates = terminal.length ? ` (candidates: ${terminal.slice(0, 12).join(", ")}${terminal.length > 12 ? ", …" : ""})` : "";
++		throw new Error(
++			`The merged notebook is ${bytes} UTF-8 bytes after archive compression (limit ${MAX_CONTEXT_NOTES_BYTES}); nothing was changed. ` +
++				`Drop archived topics or superseded/revoked records with {"id":"…","drop":true}${candidates}, shorten open records or free text, or save a full mode:replace snapshot.`,
++		);
++	}
++	return {
++		text,
++		bytes,
++		notice: shortened.size ? ` Shortened archived summaries: ${[...shortened].join(", ")}. See their sources, or drop terminal records by id to free space.` : "",
++	};
++}
++
++function stored(previous: string, mode: Mode) {
++	try {
++		return parse(previous, false);
++	} catch (error) {
++		if (mode === "replace") return undefined;
++		const reason = error instanceof Error ? error.message : String(error);
++		throw new Error(`The stored notebook revision is invalid (${reason}). Save a full snapshot with mode:replace to repair it, or clear it with mode:reset.`);
++	}
++}
++
++export function prepareContextNotes(previous: string, input: string | undefined, mode: Mode = "merge") {
++	if (mode === "reset") {
++		if (input !== undefined && input !== "") throw new Error("Reset takes no text. Save the new scope separately.");
++		return { text: "", bytes: 0, notice: " Scope reset." };
++	}
++	if (typeof input !== "string" || !["merge", "replace", "correct"].includes(mode)) throw new Error("Expected text and merge, correct, replace or reset mode.");
++	const prior = stored(previous, mode);
++	const update = parse(input, mode !== "replace");
++	if (!update) {
++		if (prior) throw new Error("Keep the registered context-notes-index; only mode:reset clears this scope.");
++		if (mode !== "merge" || Buffer.byteLength(input) > MAX_CONTEXT_NOTES_BYTES) throw new Error("Expected a version-1 index or legacy text within 16 KiB.");
++		return { text: input, bytes: Buffer.byteLength(input), notice: "" };
++	}
++	const index = merge(prior?.index ?? blank(), update.index, mode);
++	const archived = archive(index);
++	let prose = update.prose;
++	let replaced = "";
++	const earlier = prior ? prior.prose : previous.trim();
++	if (mode !== "replace" && !prior) {
++		prose = [earlier, update.prose === earlier ? "" : update.prose].filter(Boolean).join("\n");
++	} else if (mode !== "replace") {
++		prose = update.prose || earlier;
++		if (update.prose && earlier && update.prose !== earlier) replaced = " Replaced the earlier free text outside the index.";
++	}
++	const result = fit(index, prose);
++	return { ...result, notice: result.notice + archived + replaced };
++}
+--- a/src/tools/builtin-names.ts
++++ b/src/tools/builtin-names.ts
+@@ -67,7 +67,7 @@
+ 	gitlab: { summary: "Query and act on GitLab projects, issues, MRs, and CI pipelines", defaultState: "off" },
+ 	checkpoint: { summary: "Mark a conversation checkpoint before exploratory work", defaultState: "off" },
+ 	rewind: { summary: "Rewind to a saved checkpoint", defaultState: "off" },
+-	context_notes: { summary: "Read or replace the session's persistent context notes", defaultState: "off" },
++	context_notes: { summary: "Read or update persistent context notes by ID", defaultState: "off" },
+ 	new_context: { summary: "Request a fresh context window after the current turn", defaultState: "off" },
+ 	retain: { summary: "Store facts in long-term memory", defaultState: "off" },
+ 	recall: { summary: "Search long-term memory", defaultState: "off" },
+--- a/src/tools/context-notes.ts
++++ b/src/tools/context-notes.ts
+@@ -10,6 +10,7 @@
+ 	getContextNotes,
+ 	MAX_CONTEXT_NOTES_BYTES,
+ } from "../session/context-notes";
++import { prepareContextNotes } from "../session/context-notes-index";
+ import { cfgCompactionExperimentalContextManagement } from "../session/context-settings";
+ import type { SessionEntry } from "../session/session-entries";
+ import type { ToolSession } from ".";
+@@ -17,6 +18,7 @@
+ 
+ const contextNotesSchema = type({
+ 	"text?": type("string").describe(prompt.render(contextNotesTextDescription, { maxBytes: MAX_CONTEXT_NOTES_BYTES })),
++	"mode?": type("'merge' | 'correct' | 'replace' | 'reset'").describe("Default merge by ID. correct intentionally edits protected IDs; replace supplies a full snapshot; reset clears the scope without text."),
+ });
+ 
+ const newContextSchema = type({});
+@@ -70,18 +72,17 @@
+ 	return true;
+ }
+ 
+-/** Reads or replaces the current branch's durable experimental notebook. */
+ export class ContextNotesTool implements AgentTool<typeof contextNotesSchema, ContextNotesToolDetails> {
+ 	readonly name = "context_notes";
+ 	readonly approval = (args: unknown): ToolApprovalDecision =>
+-		args !== null && typeof args === "object" && Object.hasOwn(args, "text") ? "write" : "read";
++		args !== null && typeof args === "object" && (Object.hasOwn(args, "text") || Object.hasOwn(args, "mode")) ? "write" : "read";
+ 	readonly label = "Context Notes";
+ 	readonly description = contextNotesDescription;
+ 	readonly parameters = contextNotesSchema;
+ 	// Strict mode marks every property required, forcing `text: ""` (a clear) just to read.
+ 	readonly strict = false;
+ 	readonly loadMode = "essential" as const;
+-	readonly summary = "Read or replace persistent experimental context notes";
++	readonly summary = "Read or update persistent context notes by ID";
+ 
+ 	constructor(private readonly session: ToolSession) {}
+ 
+@@ -96,7 +97,7 @@
+ 	): Promise<AgentToolResult<ContextNotesToolDetails>> {
+ 		const manager = getExperimentalContextSession(this.session);
+ 		throwIfAborted(signal);
+-		if (params.text === undefined) {
++		if (params.text === undefined && params.mode === undefined) {
+ 			const notes = getContextNotes(manager.getBranch());
+ 			return {
+ 				content: [{ type: "text", text: notes?.text ?? "No context notes are stored for this session branch." }],
+@@ -104,14 +105,6 @@
+ 			};
+ 		}
+ 
+-		if (typeof params.text !== "string") throw new ToolError("context_notes text must be a string.");
+-		const bytes = Buffer.byteLength(params.text, "utf8");
+-		if (bytes > MAX_CONTEXT_NOTES_BYTES) {
+-			throw new ToolError(
+-				`Context notes are ${bytes} bytes; the limit is ${MAX_CONTEXT_NOTES_BYTES} UTF-8 bytes. Shorten the notebook and use history://current/full to recover raw detail.`,
+-			);
+-		}
+-
+ 		const ownerId = this.session.getSessionId?.();
+ 		const navigationRevision = manager.branchNavigationRevision;
+ 		if (navigationRevision === undefined) {
+@@ -130,12 +123,19 @@
+ 			throw new ToolError("Experimental context notes were not saved because the session branch changed.");
+ 		}
+ 
+-		const data: ContextNotesEntry = { version: 1, text: params.text };
++		let revision;
++		try {
++			revision = prepareContextNotes(getContextNotes(manager.getBranch())?.text ?? "", params.text, params.mode);
++		} catch (error) {
++			throw new ToolError(`Context notes were not saved: ${error instanceof Error ? error.message : String(error)}`);
++		}
++		const { text, bytes, notice } = revision;
++		const data: ContextNotesEntry = { version: 1, text };
+ 		const entryId = manager.appendCustomEntry(CONTEXT_NOTES_ENTRY_TYPE, data);
+ 		await manager.flush();
+ 		return {
+-			content: [{ type: "text", text: "Context notes saved." }],
+-			details: { entryId, text: params.text, bytes },
++			content: [{ type: "text", text: `Context notes saved (${bytes}/${MAX_CONTEXT_NOTES_BYTES} bytes).${notice}` }],
++			details: { entryId, text, bytes },
+ 		};
+ 	}
+ }

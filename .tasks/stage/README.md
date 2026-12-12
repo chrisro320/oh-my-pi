@@ -18,3 +18,4 @@ After review, move accepted task folders into `.tasks/archive/` at any depth. To
 - [review] 11-30-omp-1930-upgrade  OMP 升級到 19.3.0（計畫與實作同一任務） — acceptance: 5/5 — report: .tasks/stage/11-30-omp-1930-upgrade/report.html — from: 11-20-omp-upgrade
 - [review] 12-05-omp-1944-upgrade  OMP 升級到 19.4.4（計畫與實作同一任務） — acceptance: 5/5 — report: .tasks/stage/12-05-omp-1944-upgrade/report.html — from: 11-30-omp-1930-upgrade
 - [review] 12-09-omp-19410-upgrade  OMP 升級到 19.4.10（計畫與實作同一任務） — acceptance: 4/4 — report: .tasks/stage/12-09-omp-19410-upgrade/report.html — from: 12-05-omp-1944-upgrade
+- [review] 12-11-context-notes-merge  Preserve working memory across topic switches — acceptance: 9/9 — from: 11-10-context-notes-diagnostics

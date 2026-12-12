@@ -4,7 +4,7 @@
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.4.10 | `.19.4.10-families/plan.tsv` + `manifest.json` | 39（32 本機＋7 上游採用） | 19 | 19 |
+| 19.4.10 | `.19.4.10-families/plan.tsv` + `manifest.json` | 40（33 本機＋7 上游採用） | 20 | 20 |
 
 ## 1. 指令
 
@@ -20,7 +20,7 @@
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.4.10 能力表（39 項：32 本機＋7 上游採用）
+## 2. 19.4.10 能力表（40 項：33 本機＋7 上游採用）
 
 `family patch` 欄是 `patches/.19.4.10-families/` 下的檔名去掉 `-v19.4.10.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
@@ -65,6 +65,7 @@
 | 0109 | `history://current/full` 與裸 `history://current` 附帶 `?turns=`／`?budget=`／`?detail=` 時改走逐輪精簡視圖渲染（維持 `readerIncludesThinking` 規則），不再因含查詢字串而報錯或靜默忽略；無查詢字串維持未壓縮原始紀錄 | `0109-omp-history-current-query-view` |
 | 0110 | 以 `o2ctl mcp mount` 臨時掛載的 MCP 改為依呼叫端 `MCPToolScope` 隔離：主對話掛載後不再自動繼承進子代理（工具、伺服器說明、`list/status` 皆隔離）；子代理顯式掛載僅對自身生效、互不污染且隨 scope 關閉自動回收，常駐設定 MCP 維持原繼承行為 | `0110-omp-mcp-mount-scope-isolation` |
 | 0111 | Tern 啟用 `display.collapseCompacted`（預設）時，`/btw` 對話氣泡只掛載目前可見視窗範圍內的項目（依最新 compaction 的 `firstKeptEntryId`/turn-start 裁剪起點或 `reset_boundary`），被壓縮／換窗或 `/clear` 清掉的舊 `/btw` 不再掛在全新視窗頂端，並清除其殘留焦點；仍保留於 `/btw` 歷史面板，關閉摺疊設定時亦完整恢復顯示 | `0111-omp-btw-collapsed-window-notes` |
+| 0112 | `context_notes` 預設依 ID 合併，`open` 可更新 `progress`、`blockers`、`next_actions`；`completed` 自動歸檔，換窗保留來源和決策鏈，歸檔時捨棄的 `next_actions` 會在回執列出。重用歸檔 ID 會拒存；`{"id":…,"drop":true}` 只能刪已歸檔、已取代或已撤銷的紀錄；區塊外文字送了就取代、沒送就保留；`correct` 明確更正、`replace` 整份取代（也能修復壞掉的已存版本）、`reset` 清空。接近 16 KiB 只縮短歸檔摘要並回報 ID，仍超限就保留原版並列出可刪 ID。附 `dist/types` 宣告，讓 Notes 面板等 extension 能對 `prepareContextNotes` 做型別檢查 | `0112-omp-context-notes-merge` |
 
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
 
@@ -73,6 +74,7 @@
 Canonical（manifest `companions`，缺一即拒絕套用）：`auth-unlock.ts`、`cache-prefix-audit.ts`、`context-notes-save-gate.ts`、`ctx.ts`、`input-translator-extension.ts`、`magic-commands.ts`、`resume-cache-breakpoint.ts`、`subagent-gate.ts`、`tasks.ts`。
 Retired（manifest `retired_companions`，出現在 live 目錄即拒絕）：`spec-update-gate.ts`、`auto-continue.ts`、`context-persist-audit.ts`、`jev-memory-gate.ts`、`payload-archive.ts`、`cron.ts`、`turn-timer.ts`。
 清單是計畫資料，只在 `manifest.json` 維護；`patches/*-extension.ts` 是對應的來源檔（`context-notes-save-gate.ts` 同名）。
+`context-notes-save-gate.ts` 與 `0112` 須搭配更新。核心在寫入前驗證合併結果，companion 以實際落盤內容確認回執；不可先把新版 companion 單獨部署到舊核心。
 
 ## 4. 維護規則
 
