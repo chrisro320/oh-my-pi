@@ -1,15 +1,15 @@
 --- a/src/task/executor.ts
 +++ b/src/task/executor.ts
-@@ -110,7 +110,7 @@
+@@ -108,7 +108,7 @@
  import { SKILL_PROMPT_MESSAGE_TYPE, usageContextTokens } from "../session/messages";
  import type { CompletionJournal } from "../session/model-usage-journal";
  import { canArmPrewalkHandoff } from "../session/prewalk";
 -import { hasConversationalHistory, SessionManager } from "../session/session-manager";
 +import { extractSessionInit, hasConversationalHistory, SessionManager } from "../session/session-manager";
+ import { remapMovePath } from "../session/move-control";
  import type { SessionStorage } from "../session/session-storage";
  import { truncateTail } from "../tools/streaming-output";
- import {
-@@ -5318,6 +5318,9 @@
+@@ -5304,6 +5304,9 @@
  			reopened.setTaskSiblingCandidate(capture.pendingCacheCandidate);
  		}
  		await refreshSubagentIrcRoot(capture.spec.prompt, reopened, capture.sessionFile);
@@ -19,7 +19,7 @@
  		const mcpManager = capture.spec.options.mcpManager;
  		// The revived session reopens its own view from the grants its record kept, so it renders
  		// the tools its earlier requests rendered.
-@@ -5369,6 +5372,7 @@
+@@ -5355,6 +5358,7 @@
  								thinkingLevel: undefined,
  							}
  						: undefined),
@@ -27,7 +27,7 @@
  					oauthAccountPools: Object.hasOwn(agentAccountPools, capture.agentName)
  						? agentAccountPools[capture.agentName]
  						: undefined,
-@@ -5381,6 +5385,8 @@
+@@ -5367,6 +5371,8 @@
  			trackSubagentSettings(revived, capture);
  			trackSubagentPendingCandidate(revived, capture);
  			trackSubagentIrcRoster(revived, capture.spec.prompt);

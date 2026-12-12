@@ -268,7 +268,7 @@
  			await session.syncMCPTools?.();
 --- a/src/sdk.ts
 +++ b/src/sdk.ts
-@@ -4735,7 +4735,7 @@
+@@ -4739,7 +4739,7 @@
  		let hostMcpServerInstructions: (() => Map<string, string> | undefined) | undefined;
  		/** Live server instructions from the session's own manager and any host source, sorted by server name. */
  		const readMcpServerInstructions = (): Map<string, string> | undefined => {
@@ -277,7 +277,7 @@
  			const hosted = hostMcpServerInstructions?.();
  			if (!hosted || hosted.size === 0) return own;
  			if (!own || own.size === 0) return hosted;
-@@ -6005,7 +6005,7 @@
+@@ -6015,7 +6015,7 @@
  			reconcileBrowserMcpFilter: mcpManager
  				? async enabled => {
  						await mcpManager.reconcileBrowserFilter(enabled);

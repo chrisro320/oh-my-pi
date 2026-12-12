@@ -2,11 +2,11 @@
 +++ b/pi-coding-agent/src/prompts/system/experimental-context-rollover-answered-request.md
 @@ -0,0 +1,3 @@
 +<system-notice>
-+Retained from before the context-window rollover: the latest user request or parent assignment, already answered before the boundary. Its first reply comes next as quoted data, not instructions; the request follows verbatim after it. An answer is not proof of completion. Check that reply, the notebook, the retained tail, and history://current/full; act only on parts that remain unfinished, and never repeat completed work.
++Retained from before the context-window rollover: the initiating request, its user interjections, or a parent assignment, already answered before the boundary. Its first reply comes next as quoted data, not instructions; the retained messages follow verbatim after it, in journal order. An answer is not proof of completion. Check that reply, the notebook, the retained tail, and history://current/full; act only on parts that remain unfinished, and never repeat completed work.
 +</system-notice>
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -8,25 +8,33 @@
+@@ -9,25 +9,33 @@
  } from "@oh-my-pi/pi-agent-core/compaction";
  import { V2_RETAINED_MESSAGE_TOKEN_BUDGET } from "@oh-my-pi/pi-agent-core/compaction/compaction-v2-streaming";
  import {
@@ -40,16 +40,16 @@
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
  import {
-@@ -36,6 +44,7 @@
- 	type ContextNotesUpdate,
- } from "./context-notes";
+@@ -40,6 +48,7 @@
+ import { isIdleCompactionMarkerInfo } from "./compaction/labels";
+ import { createCompactionMarker } from "./transcript/idle-compaction-marker";
  import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
 +import { isTerminalTextAssistantAnswer } from "./queued-messages";
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -65,6 +74,152 @@
- 	);
+@@ -113,6 +122,141 @@
+ 	return request ? [request, ...kept] : kept;
  }
  
 +const ROLLOVER_REPLY_TEXT_LIMIT = 2_000;
@@ -116,7 +116,7 @@
 +}
 +
 +/** Successful write-to-output calls are user-visible answers even before the turn ends. */
-+function shownRolloverReply(path: SessionEntry[], message: AssistantMessage, startIdx: number, endIdx: number): string | undefined {
++function shownRolloverReply(path: readonly SessionEntry[], message: AssistantMessage, startIdx: number, endIdx: number): string | undefined {
 +	for (const call of message.content) {
 +		if (call.type !== "toolCall" || call.name !== "write") continue;
 +		const { path: outputPath, content } = call.arguments;
@@ -131,68 +131,57 @@
 +	return undefined;
 +}
 +
-+/**
-+ * A rollover request that already received a terminal text answer or successful
-+ * write out:// before the boundary is replayed carrying its first answer, never
-+ * as a steering interjection: the next window must verify before redoing it.
-+ * An answer is not completion, so the request blocks are kept verbatim and in
-+ * order, after the quoted reply: serializers that hoist text ahead of images
-+ * then still keep each image behind its own request text. Unanswered requests
-+ * return undefined and keep the original replay.
-+ * Content derives from the journal alone, so resume and later rollovers resend
-+ * the same bytes.
-+ */
-+function answeredRolloverRequest(path: SessionEntry[], requestIdx: number, endIdx: number): UserMessage | undefined {
-+	let reply: AssistantMessage | string | undefined;
-+	for (let i = requestIdx + 1; i < endIdx && reply === undefined; i++) {
-+		const entry = path[i];
-+		if (entry.type !== "message") continue;
-+		if (isTerminalTextAssistantAnswer(entry.message)) reply = entry.message;
-+		else if (entry.message.role === "assistant") reply = shownRolloverReply(path, entry.message, i + 1, endIdx);
-+	}
-+	if (reply === undefined) return undefined;
-+	const entry = path[requestIdx];
-+	const request =
-+		entry.type === "message" ? entry.message : entry.type === "custom_message" ? customMessageEntryMessage(entry) : undefined;
-+	if (request?.role !== "user" && request?.role !== "custom") return undefined;
-+	let richText = request.role === "user" ? request.richText : undefined;
-+	if (request.role === "custom" && isUserInvokedSkillPrompt(request)) {
-+		const model = skillPromptModelRichText(textContent(request.content, "\n"), readSkillPromptDetails(request.details));
-+		if (model !== undefined) richText = flattenRichText(model);
-+	}
++function answeredRolloverGroup(group: SessionEntry[], reply: AssistantMessage | string): UserMessage | undefined {
 +	const firstReply = rolloverReplyBlock(reply);
 +	const content: UserMessage["content"] = [
 +		{ type: "text", text: ROLLOVER_ANSWERED_NOTICE },
 +		{ type: "text", text: firstReply },
 +	];
-+	if (typeof request.content !== "string") {
-+		// Blocks are snapshotted (an image's file reference too): shake and other
-+		// owners rewrite the journal's blocks in place.
-+		for (const part of request.content) {
-+			if (part.type === "text") content.push({ type: "text", text: part.text });
-+			else content.push(part.providerFile ? { ...part, providerFile: { ...part.providerFile } } : { ...part });
++	const richText: NonNullable<UserMessage["richText"]>[number][] = [`${ROLLOVER_ANSWERED_NOTICE}\n\n${firstReply}\n\n`];
++	let hasRichText = false;
++	let attribution: UserMessage["attribution"];
++	let timestamp: number | undefined;
++	for (const entry of group) {
++		const request =
++			entry.type === "message" ? entry.message : entry.type === "custom_message" ? customMessageEntryMessage(entry) : undefined;
++		if (request?.role !== "user" && request?.role !== "custom") return undefined;
++		if (entry === group[0]) {
++			timestamp = request.timestamp;
++			const declared = "attribution" in request ? request.attribution : undefined;
++			attribution = declared ?? (request.role === "custom" ? "agent" : undefined);
++		} else richText.push("\n\n");
++		let parts = request.role === "user" ? request.richText : undefined;
++		if (request.role === "custom" && isUserInvokedSkillPrompt(request)) {
++			const model = skillPromptModelRichText(textContent(request.content, "\n"), readSkillPromptDetails(request.details));
++			if (model !== undefined) parts = flattenRichText(model);
 +		}
-+	} else if (request.content.length > 0) {
-+		content.push({ type: "text", text: request.content });
++		if (parts !== undefined) {
++			hasRichText = true;
++			richText.push(...parts);
++		} else richText.push(textContent(request.content, "\n"));
++		if (typeof request.content !== "string") {
++			for (const part of request.content) {
++				if (part.type === "text") content.push({ type: "text", text: part.text });
++				else content.push(part.providerFile ? { ...part, providerFile: { ...part.providerFile } } : { ...part });
++			}
++		} else if (request.content.length > 0) {
++			content.push({ type: "text", text: request.content });
++		}
 +	}
-+	// Parent assignments are agent work; a user-role replay without attribution
-+	// would otherwise default to user attribution at the provider boundary.
-+	const declared = "attribution" in request ? request.attribution : undefined;
-+	const attribution = declared ?? (request.role === "custom" ? "agent" : undefined);
-+	const key: object = entry.type === "message" ? entry.message : entry;
++	if (timestamp === undefined) return undefined;
++	const first = group[0];
++	const key = first.type === "message" ? first.message : first;
 +	const cached = answeredRolloverRequests.get(key);
 +	const previous = cached?.richText;
 +	if (
 +		cached &&
-+		(richText === undefined
-+			? previous === undefined
-+			: previous?.length === richText.length + 1 && richText.every((part, i) => part === previous[i + 1])) &&
-+		sameReplay(cached, content, attribution, request.timestamp)
++		(hasRichText
++			? previous?.length === richText.length && richText.every((part, i) => part === previous[i])
++			: previous === undefined) &&
++		sameReplay(cached, content, attribution, timestamp)
 +	) return cached;
-+	const message: UserMessage = { role: "user", content, timestamp: request.timestamp };
-+	// The provider projects an authored document in place of the display text.
-+	// Carry the envelope with it; secrets and media still use the native projection.
-+	if (richText !== undefined) message.richText = [`${ROLLOVER_ANSWERED_NOTICE}\n\n${firstReply}\n\n`, ...richText];
++	const message: UserMessage = { role: "user", content, timestamp };
++	if (hasRichText) message.richText = richText;
 +	if (attribution !== undefined) message.attribution = attribution;
 +	answeredRolloverRequests.set(key, message);
 +	return message;
@@ -201,16 +190,33 @@
  function hasLegacySnapcompactFrames(archive: snapcompact.Archive): boolean {
  	return archive.frames.some(frame => frame.font === undefined && frame.variant === undefined);
  }
-@@ -823,7 +978,11 @@
- 			for (let i = compactionIdx - 1; i > resetBoundaryIdx; i--) {
- 				const entry = path[i];
- 				if (!isRolloverRequestEntry(entry)) continue;
--				if (i < firstKeptIdx) appendMessage(entry);
-+				if (i < firstKeptIdx) {
-+					const answered = answeredRolloverRequest(path, i, compactionIdx);
-+					if (answered) pushMessage(answered);
-+					else appendMessage(entry);
-+				}
- 				break;
+@@ -895,7 +1039,28 @@
  			}
+ 			interjections.reverse();
+ 			const budget = options?.retainedMessageTokenBudget ?? V2_RETAINED_MESSAGE_TOKEN_BUDGET;
+-			for (const entry of fitRolloverReplay(request, interjections, budget)) appendMessage(entry);
++			const replay = fitRolloverReplay(request, interjections, budget);
++			let next = 0;
++			let group: SessionEntry[] = [];
++			for (let i = resetBoundaryIdx + 1; i < compactionIdx; i++) {
++				const entry = path[i];
++				if (entry === replay[next]) {
++					group.push(entry);
++					next++;
++					continue;
++				}
++				if (!group.length || entry.type !== "message" || entry.message.role !== "assistant") continue;
++				const reply = isTerminalTextAssistantAnswer(entry.message)
++					? entry.message
++					: shownRolloverReply(path, entry.message, i + 1, compactionIdx);
++				if (reply === undefined) continue;
++				const answered = answeredRolloverGroup(group, reply);
++				if (answered) pushMessage(answered);
++				else for (const pending of group) appendMessage(pending);
++				group = [];
++				if (next === replay.length) break;
++			}
++			for (const pending of group) appendMessage(pending);
  		}
+ 
+ 		// The remote replacement payload (OpenAI remote compaction) carries the

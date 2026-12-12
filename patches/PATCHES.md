@@ -1,28 +1,28 @@
 # omp 補丁台帳（現況）
 
-本文件只描述目前有效的單一計畫：**19.4.10**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
+本文件只描述目前有效的單一計畫：**19.5.1**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.4.10 | `.19.4.10-families/plan.tsv` + `manifest.json` | 40（33 本機＋7 上游採用） | 20 | 20 |
+| 19.5.1 | `.19.5.1-families/plan.tsv` + `manifest.json` | 40（32 本機＋8 上游採用） | 19 | 19 |
 
 ## 1. 指令
 
 | 目的 | 指令 |
 |---|---|
-| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.4.10` |
-| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.4.10 --install` |
-| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.4.10 bash patches/apply.sh --check` |
-| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.4.10 bash patches/apply.sh` / `--revert` |
+| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.5.1` |
+| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.5.1 --install` |
+| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.5.1 bash patches/apply.sh --check` |
+| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.5.1 bash patches/apply.sh` / `--revert` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
 - `OMP_PATCH_VERSION` 未設時，`apply.sh` 以 installed `pi-coding-agent` 的版本精確路由。
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.4.10 能力表（40 項：33 本機＋7 上游採用）
+## 2. 19.5.1 能力表（40 項：32 本機＋8 上游採用）
 
-`family patch` 欄是 `patches/.19.4.10-families/` 下的檔名去掉 `-v19.4.10.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
+`family patch` 欄是 `patches/.19.5.1-families/` 下的檔名去掉 `-v19.5.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
 | id | 行為 | family patch |
 |---|---|---|
@@ -57,17 +57,19 @@
 | 0096 | Codex 壓縮握手重試＋由 provider 裁定容量 | `family-compaction` |
 | 0098 | TLS 憑證暫時錯誤歸為可重試 | `0098-omp-tls-verify-transient-retry` |
 | 0101 | 暖 subagent 復活沿用持久化 system prompt；`task.steps` 開啟時中斷的多步驟派工重啟後拿到剩下的步驟，不是舊的單一指令 | `0101-omp-subagent-warm-revival-persisted-prompt` |
-| 0104 | notes-backed rollover 補回的最後請求若截斷前已有文字回覆：改成一般使用者訊息，附第一則回覆（最多 2,000 字），不再包成「插話、最優先」；未回覆者照舊。18.20.0 的 answered 判定也把中途成功的 `write out://` 回覆算作已回覆（該 `toolCallId` 有非錯誤結果且在 compaction index 之前） | `0104-omp-rollover-answered-request` |
+| 0104 | notes-backed rollover 補回的原始請求與其後插話（19.5.1 起由上游 #22429 一併補回）若截斷前已有回覆（文字回答，或中途成功的 `write out://`：該 `toolCallId` 有非錯誤結果且在 compaction index 之前）：被同一則回覆答過的連續訊息合成一則一般使用者訊息，提示與該第一則回覆（每個 `<` 跳脫、最多 2,000 字）只出現一次，原文依序附上，不包成「插話、最優先」；最後一則回覆之後的插話與未回覆者照上游原樣送出 | `0104-omp-rollover-answered-request` |
 | 0105 | 狀態列額度：只查目前 provider；Anthropic 只在自己的回合查、至少隔 60 秒，其他回合只讀快取 | `0105-omp-usage-scoped-polling` |
 | 0106 | `context_notes` 存檔前記下的最後一筆紀錄仍在目前分支、其後沒有 compaction／reset boundary 就放行，不再因同批 `write` 之後自己的 `tool_execution_start` 紀錄誤報「session branch changed」；換分支、換 session、session 關閉仍拒存 | `0106-omp-context-notes-same-branch-save` |
 | 0107 | `eval` 工具描述的 `Session tool names:` 只列頂層工具，排除已掛進 `Tool Commands` 的按需工具（含按需 MCP），`eval` 橋接仍保留其呼叫能力 | `0107-omp-eval-omit-mounted-tool-names` |
 | 0108 | 被 `## MCP Tool Commands` 上限截斷省略的掛載 MCP 工具不再溢流倒灌進 `# Tool Commands` 的 `## More commands (help on demand)`，同時維持 `bash` 派發與執行能力 | `0108-omp-mcp-tool-command-overflow-bound` |
-| 0109 | `history://current/full` 與裸 `history://current` 附帶 `?turns=`／`?budget=`／`?detail=` 時改走逐輪精簡視圖渲染（維持 `readerIncludesThinking` 規則），不再因含查詢字串而報錯或靜默忽略；無查詢字串維持未壓縮原始紀錄 | `0109-omp-history-current-query-view` |
+| 0109 | `history://current/full` 與裸 `history://current` 附帶 `?turns=`／`?budget=`／`?detail=` 時走逐輪精簡視圖（依 reader 決定是否含思考）；無查詢字串維持未壓縮原始紀錄。19.5.1 起由上游 #22441 提供 | `—` |
 | 0110 | 以 `o2ctl mcp mount` 臨時掛載的 MCP 改為依呼叫端 `MCPToolScope` 隔離：主對話掛載後不再自動繼承進子代理（工具、伺服器說明、`list/status` 皆隔離）；子代理顯式掛載僅對自身生效、互不污染且隨 scope 關閉自動回收，常駐設定 MCP 維持原繼承行為 | `0110-omp-mcp-mount-scope-isolation` |
 | 0111 | Tern 啟用 `display.collapseCompacted`（預設）時，`/btw` 對話氣泡只掛載目前可見視窗範圍內的項目（依最新 compaction 的 `firstKeptEntryId`/turn-start 裁剪起點或 `reset_boundary`），被壓縮／換窗或 `/clear` 清掉的舊 `/btw` 不再掛在全新視窗頂端，並清除其殘留焦點；仍保留於 `/btw` 歷史面板，關閉摺疊設定時亦完整恢復顯示 | `0111-omp-btw-collapsed-window-notes` |
 | 0112 | `context_notes` 預設依 ID 合併，`open` 可更新 `progress`、`blockers`、`next_actions`；`completed` 自動歸檔，換窗保留來源和決策鏈，歸檔時捨棄的 `next_actions` 會在回執列出。重用歸檔 ID 會拒存；`{"id":…,"drop":true}` 只能刪已歸檔、已取代或已撤銷的紀錄；區塊外文字送了就取代、沒送就保留；`correct` 明確更正、`replace` 整份取代（也能修復壞掉的已存版本）、`reset` 清空。接近 16 KiB 只縮短歸檔摘要並回報 ID，仍超限就保留原版並列出可刪 ID。附 `dist/types` 宣告，讓 Notes 面板等 extension 能對 `prepareContextNotes` 做型別檢查 | `0112-omp-context-notes-merge` |
 
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
+
+2026-12-12 升級 19.5.1：0109 改由上游 #22441 提供（只差在網址只帶未知參數時上游回原始紀錄、不報錯），補丁檔與 `checks/history-current-query.ts` 移到 `.retired/12-12-19.5.1-upstream-adopted/`，manifest `upstream_adoptions` 記錄其契約。
 
 ## 3. Companions（部署資料，非補丁）
 

@@ -11,7 +11,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -992,6 +994,8 @@
+@@ -993,6 +995,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
@@ -178,7 +178,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1253,6 +1255,8 @@
+@@ -1254,6 +1256,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;

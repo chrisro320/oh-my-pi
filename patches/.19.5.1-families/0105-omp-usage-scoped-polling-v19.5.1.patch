@@ -547,7 +547,7 @@
  import type { JobWidgetEntry } from "../../../tools/details/job-widget.js";
  import type { CompactionBoundaries } from "../../../session/context-usage.js";
  import type { StatusLineSettings, StatusResetExpiry } from "./types.js";
-@@ -205,7 +205,7 @@
+@@ -212,7 +212,7 @@
      /** Usage refresh interval in milliseconds (`usage.refreshInterval`); `null` when polling is off. */
      usageRefreshIntervalMs(): number | null;
      canFetchUsageReports(session: TSession): boolean;
@@ -567,7 +567,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { JobWidgetEntry } from "../tools/details/job-widget.js";
-@@ -349,8 +349,8 @@
+@@ -356,8 +356,8 @@
      getAdvisorCost(): number;
      /** Whether advisors bill through a subscription. */
      isAdvisorUsingSubscription(): boolean;
@@ -589,7 +589,7 @@
  import { type Effort } from "@oh-my-pi/pi-ai";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
  import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
-@@ -1968,7 +1968,7 @@
+@@ -1991,7 +1991,7 @@
       * a value computed mid-turn cannot persist after the turn ends/aborts.
       */
      get contextUsageRevision(): number;
@@ -745,7 +745,7 @@
  import type { JobWidgetEntry } from "../../../tools/details/job-widget";
  import type { CompactionBoundaries } from "../../../session/context-usage";
  import type { StatusLineSettings, StatusResetExpiry } from "./types";
-@@ -166,7 +166,12 @@
+@@ -169,7 +169,12 @@
  	/** Usage refresh interval in milliseconds (`usage.refreshInterval`); `null` when polling is off. */
  	usageRefreshIntervalMs(): number | null;
  	canFetchUsageReports(session: TSession): boolean;
@@ -770,7 +770,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
  import type { JobWidgetEntry } from "../tools/details/job-widget";
-@@ -385,8 +385,8 @@
+@@ -388,8 +388,8 @@
  	getAdvisorCost(): number;
  	/** Whether advisors bill through a subscription. */
  	isAdvisorUsingSubscription(): boolean;
@@ -783,7 +783,7 @@
  	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -66,6 +66,7 @@
+@@ -67,6 +67,7 @@
  	MessageAttribution,
  	Model,
  	OAuthAccountIdentity,
@@ -791,7 +791,7 @@
  	ProviderResponseMetadata,
  	ProviderSessionState,
  	ResetCreditAccountStatus,
-@@ -17625,22 +17626,34 @@
+@@ -17950,22 +17951,34 @@
  		return this.#stats.revision;
  	}
  
@@ -836,7 +836,7 @@
  	/** The newest usage snapshot, available without a network call. */
  	get cachedUsageReports(): UsageReport[] | undefined {
  		return this.#usageReports;
-@@ -18201,14 +18214,17 @@
+@@ -18526,14 +18539,17 @@
  	 * Claude finds its candidates in the usage reports' reset inventory first, so a
  	 * sweep with nothing to salvage lists no Claude account.
  	 */
@@ -857,7 +857,7 @@
  		if (!codexEnabled && !claudeEnabled) return;
  		if (coordinator.sweepInFlight || coordinator.inFlightByAccount.size > 0) return;
  		const now = Date.now();
-@@ -18216,7 +18232,9 @@
+@@ -18541,7 +18557,9 @@
  		coordinator.sweepInFlight = true;
  		coordinator.lastSweepAt = now;
  		coordinator.sweepPromise = (async () => {
@@ -868,7 +868,7 @@
  				try {
  					const statuses = await this.listResetCredits(AbortSignal.timeout(10_000), "openai-codex");
  					const effectiveReports = overlayLiveResetCredits(reports, statuses);
-@@ -18259,6 +18277,19 @@
+@@ -18584,6 +18602,19 @@
  			});
  	}
  
@@ -899,7 +899,7 @@
  import { AUTO_THINKING } from "../thinking/levels";
  import { type ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
-@@ -700,8 +700,8 @@
+@@ -701,8 +701,8 @@
  		return this.#view.advisorUsingSubscription;
  	}
  

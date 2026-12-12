@@ -3547,7 +3547,7 @@
  		socket.onmessage = null;
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
-@@ -999,6 +999,8 @@
+@@ -1005,6 +1005,8 @@
       * interrupted-thinking quotes convert only for an eligible reader.
       */
      convertMessagesToLlm(messages: AgentMessage[], signal?: AbortSignal, model?: Model<import("@oh-my-pi/pi-ai").Api> | undefined): Promise<Message[]>;
@@ -3623,7 +3623,7 @@
  Keep the notebook a compact, current index: task state, decisions, changed files, evidence, blockers, and next steps, one line per item without copied logs or file bodies. Replace stale entries rather than appending, so the notebook stays well under its 16 KiB bound.
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -525,6 +525,7 @@
+@@ -534,6 +534,7 @@
  	USER_INTERRUPT_LABEL,
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
@@ -3631,7 +3631,7 @@
  import { ModelControls, type ModelControlsHost } from "./model-controls";
  import {
  	isPrewalkPlanNudge,
-@@ -1018,6 +1019,7 @@
+@@ -1035,6 +1036,7 @@
  
  type ScheduledAgentContinueRequest = {
  	schedulerToken: number;
@@ -3639,7 +3639,7 @@
  	options: ScheduledAgentContinueOptions;
  };
  
-@@ -2353,6 +2355,13 @@
+@@ -2377,6 +2379,13 @@
  		// the transition before building the turn from a consistent contract.
  		void this.whenWorkPoolYieldSettled()
  			.then(() => {
@@ -3653,7 +3653,7 @@
  				// Synchronous ownership check, atomic with the dispatch below:
  				// agent.prompt() claims streaming with no await in between, and the
  				// yield contract above mutates synchronously, so no install can
-@@ -2376,6 +2385,7 @@
+@@ -2400,6 +2409,7 @@
  				// Background deliveries queued meanwhile ride this turn instead of starting the next one.
  				delivery = this.yieldQueue.takeIdle();
  				const delivered = delivery.messages;
@@ -3661,7 +3661,7 @@
  				return this.agent.prompt(
  					delivered.length > 0 ? [...records, ...this.#withPreludeGuide(delivered)] : records,
  				);
-@@ -3146,6 +3156,7 @@
+@@ -3179,6 +3189,7 @@
  				let turnError: unknown;
  				const inFlightEpoch = this.#beginInFlight();
  				try {
@@ -3669,7 +3669,7 @@
  					await this.agent.prompt(messages.length === 1 ? first : messages);
  				} catch (error) {
  					turnError = error;
-@@ -3228,7 +3239,8 @@
+@@ -3261,7 +3272,8 @@
  			const keepPeerMessages =
  				boundary === "stop" && (this.#ircWakeHolds > 0 || this.#ircWakeTurnObserver !== undefined);
  			let hasDelivery = false;
@@ -3679,7 +3679,7 @@
  			queued.push(...this.yieldQueue.drainLazy());
  			// Tool-surface changes a call made (an `o2ctl mcp` mount) reach the next model call, not the next prompt.
  			if (boundary === "work") queued.push(...this.#tools.takeStepNotices());
-@@ -3703,6 +3715,9 @@
+@@ -3737,6 +3749,9 @@
  				}
  				return { ...live, messages: live.messages.slice(0, cut) };
  			},
@@ -3689,7 +3689,7 @@
  			obfuscateTextForProvider: text => this.#obfuscateTextForProvider(text),
  			obfuscatePreparationForProvider: preparation => this.#obfuscatePreparationForProvider(preparation),
  			getPromptCacheKeyForModel: model => this.getPromptCacheKeyForModel(model),
-@@ -6597,7 +6612,15 @@
+@@ -6688,7 +6703,15 @@
  		coalescedSources: Set<string>,
  		onStart?: () => void,
  	): Promise<AgentContinueOutcome> {
@@ -3705,19 +3705,27 @@
  			// During an automatic-retry saga the primary model's selector cooldown
  			// can expire while a chain-tail fallback is still mid-backoff. Restoring
  			// the primary then would reset the retry budget and re-enter a model
-@@ -6605,8 +6628,9 @@
+@@ -6696,16 +6719,17 @@
  			// for retries; the primary can still be restored on the next user
  			// prompt or after the saga terminates.
  			const isAutomaticRetry = request.options.source === "automatic-retry";
--			const reverted = isAutomaticRetry ? false : await this.#recovery.maybeRestoreRetryFallbackPrimary();
--			if (signal.aborted || this.#isDisposed || this.#abortInProgress) {
 +			const restorationModel = this.model;
-+			const reverted = isAutomaticRetry ? false : await this.#recovery.maybeRestoreRetryFallbackPrimary(isCurrent);
+ 			let reverted = false;
+ 			if (!isAutomaticRetry) {
+ 				try {
+-					reverted = await this.#recovery.maybeRestoreRetryFallbackPrimary(signal);
++					reverted = await this.#recovery.maybeRestoreRetryFallbackPrimary(signal, isCurrent);
+ 				} catch (error) {
+ 					// The abort that cancelled the primary's key lookup ends this continuation quietly.
+ 					if (!signal.aborted) throw error;
+ 				}
+ 			}
+-			if (signal.aborted || this.#isDisposed || this.#abortInProgress) {
 +			if (!isCurrent() || (!reverted && this.model !== restorationModel && !modelsAreEqual(this.model, restorationModel))) {
  				return { status: "skipped", reason: "post-restore-unavailable" };
  			}
  			// A cooldown-expiry revert can drop the active window below the
-@@ -6616,7 +6640,7 @@
+@@ -6715,7 +6739,7 @@
  			// predictably oversized request to the reverted (smaller) model.
  			if (reverted) {
  				await this.#maintenance.runPrePromptCompactionIfNeeded([]);
@@ -3726,7 +3734,7 @@
  					return { status: "skipped", reason: "post-restore-unavailable" };
  				}
  			}
-@@ -6625,12 +6649,14 @@
+@@ -6724,12 +6748,14 @@
  					return { status: "skipped", reason: "session-unavailable" };
  				}
  			}
@@ -3739,10 +3747,10 @@
  				try {
  					if (!this.agent.state.isStreaming) onStart?.();
 +					this.#flushPendingContextNotes();
- 					await this.agent.continue(signal, { queuedOnly: request.options.queuedOnly });
+ 					await this.agent.continue(signal, request.options);
  					return { status: "completed" };
  				} catch (error) {
-@@ -6671,6 +6697,8 @@
+@@ -6770,6 +6796,8 @@
  	#scheduleAgentContinue(options: ScheduledAgentContinueOptions): void {
  		const request: ScheduledAgentContinueRequest = {
  			schedulerToken: ++this.#agentContinueSchedulerToken,
@@ -3751,7 +3759,7 @@
  			options,
  		};
  		logger.debug("agent.continue scheduled", {
-@@ -6776,7 +6804,7 @@
+@@ -6875,7 +6903,7 @@
  			},
  			{
  				delayMs: options.delayMs,
@@ -3760,7 +3768,7 @@
  				onSkip: reason => {
  					releasePending(true);
  					this.#skipAgentContinue(reason, request);
-@@ -9533,6 +9561,35 @@
+@@ -9650,6 +9678,35 @@
  		return message;
  	}
  
@@ -3796,7 +3804,7 @@
  	#buildEvalStateContextMessage(): CustomMessage | undefined {
  		const session = this.#evalToolSession;
  		if (!session) return undefined;
-@@ -9580,6 +9637,16 @@
+@@ -9697,6 +9754,16 @@
  		return await this.#providerBoundary.convertMessagesToLlm(readable, model, signal);
  	}
  
@@ -3813,7 +3821,7 @@
  	/** Apply session-level stream hooks to a direct side request. */
  	prepareSimpleStreamOptions(options: SimpleStreamOptions, provider = "anthropic"): SimpleStreamOptions {
  		return this.#providerBoundary.prepareSimpleStreamOptions(options, provider);
-@@ -11274,17 +11341,28 @@
+@@ -11415,17 +11482,28 @@
  		// directly (auto-continue, queued-hidden drain) are autonomous and
  		// deliberately do not claim it.
  		const generation = this.#promptGeneration;
@@ -3829,10 +3837,10 @@
 +			!this.#abortInProgress;
  		try {
  			options?.onPromptAdmitted?.();
--			await this.#recovery.maybeRestoreRetryFallbackPrimary();
+-			await this.#recovery.maybeRestoreRetryFallbackPrimary(setupAbort.signal);
 +			if (!isCurrent()) return false;
 +			const restorationModel = this.model;
-+			const reverted = await this.#recovery.maybeRestoreRetryFallbackPrimary(isCurrent);
++			const reverted = await this.#recovery.maybeRestoreRetryFallbackPrimary(setupAbort.signal, isCurrent);
 +			if (!isCurrent() || (!reverted && this.model !== restorationModel && !modelsAreEqual(this.model, restorationModel))) return false;
  			// Auto-prewalk: return from the previous task's handoff before the usage preflight checks the model,
  			// then judge this task alongside the rest of setup; the decision is applied right before dispatch.
@@ -3843,7 +3851,7 @@
  			// A capped session hands the prompt back rather than start a run whose first request it refuses; refusing
  			// before the judges spares their calls and keeps `escalate` from moving a task that will not run.
  			const refusal = this.#refuseOverCostCap();
-@@ -11300,6 +11378,9 @@
+@@ -11441,6 +11519,9 @@
  						() => this.#promptGeneration === generation,
  					)
  				: undefined;
@@ -3853,7 +3861,7 @@
  			if (!(await logger.time("prompt:usagePreflight", () => this.#runUsageAwarePreflightForNextModelCall())))
  				return false;
  			// Flush any pending bash messages before the new prompt
-@@ -12680,6 +12761,7 @@
+@@ -12823,6 +12904,7 @@
  			this.#recovery.setAcceptTerminalEmptyStop(acceptTerminalEmptyStop);
  			const prepared = await this.#prepareUserAuthoredWake(message, setupAbort.signal, sessionGeneration);
  			if (!prepared) return false;
@@ -3965,7 +3973,7 @@
  import { buildSessionMetadata } from "./session-metadata";
  import type { YieldQueue } from "./yield-queue";
  
-@@ -2624,6 +2628,59 @@
+@@ -2631,6 +2635,59 @@
  		}
  	}
  
@@ -4025,7 +4033,7 @@
  	async #maintainAdvisorContext(
  		advisor: ActiveAdvisor,
  		incoming: AgentMessage,
-@@ -2913,13 +2970,18 @@
+@@ -2920,13 +2977,18 @@
  						thinkingLevel: advisorCompactionThinkingLevel,
  						convertToLlm: messages => this.#host.convertToLlmForSideRequest(messages, candidate),
  						isUserAuthored: isUserAuthoredMessage,
@@ -4047,7 +4055,7 @@
  						preferWebsockets: this.#host.preferWebsockets(candidate),
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -20,7 +20,6 @@
+@@ -21,7 +21,6 @@
  import {
  	createBranchSummaryMessage,
  	createCompactionSummaryMessage,
@@ -4055,7 +4063,7 @@
  	followedByStreamStallContinueReminder,
  	isEmptyErrorTurn,
  	isUserWrittenPrompt,
-@@ -30,7 +29,12 @@
+@@ -31,7 +30,12 @@
  	REWIND_REPORT_MESSAGE_TYPE,
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
@@ -4066,10 +4074,10 @@
 +	getContextNotesProjection,
 +	type ContextNotesUpdate,
 +} from "./context-notes";
- import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
- import {
- 	type CompactionEntry,
-@@ -581,15 +585,24 @@
+ import { projectShakeBranch, SHAKE_DELTA_TYPE } from "./shake-delta";
+ import { isIdleCompactionMarkerInfo } from "./compaction/labels";
+ import { createCompactionMarker } from "./transcript/idle-compaction-marker";
+@@ -638,15 +642,24 @@
  		}
  	}
  
@@ -4101,7 +4109,7 @@
  		if (entry.type === "message") {
  			if (
  				!options?.transcript &&
-@@ -598,8 +611,19 @@
+@@ -655,8 +668,19 @@
  			) {
  				return;
  			}
@@ -4121,7 +4129,7 @@
  			if (
  				!options?.transcript &&
  				(entry.customType === PREWALK_PLAN_MESSAGE_TYPE ||
-@@ -866,35 +890,19 @@
+@@ -936,35 +960,19 @@
  		}
  	}
  
@@ -4170,30 +4178,30 @@
  
 --- a/pi-coding-agent/src/session/session-maintenance.ts
 +++ b/pi-coding-agent/src/session/session-maintenance.ts
-@@ -35,6 +35,7 @@
+@@ -32,6 +32,7 @@
+ 	DEFAULT_SHAKE_CONFIG,
  	type CompactionSettings as EngineCompactionSettings,
  	effectiveReserveTokens,
- 	invalidateMessageCache,
 +	isCodexCompactionV2Lane,
  	isTranscriptUsageAnchor,
  	ManualCompactionNoOpError,
  	NativeCompactionError,
-@@ -77,6 +78,7 @@
+@@ -73,6 +74,7 @@
  import { replaysNativeResponsesHistory } from "@oh-my-pi/pi-ai/providers/openai-shared";
  import { openAIResponsesReplaysNativeHistory } from "@oh-my-pi/pi-ai/providers/openai-responses-state";
  import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
 +import { CodexCompactionChainLostError } from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
+ import { cascadeRulesRevision } from "@oh-my-pi/pi-catalog/compat/cascade";
  import { resolvePromptCacheLookback } from "@oh-my-pi/pi-catalog/compat/prompt-cache-lookback";
- import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
- import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
-@@ -162,6 +164,7 @@
+ import { modelsAreEqual, routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
+@@ -156,6 +158,7 @@
  	pendingRetainedPromptsBlock,
  	RETAINED_PROMPT_BUDGET_KEY,
  } from "./session-context";
 +import { prefixCarriesCompactionSummary, sharesActivePromptCacheIdentity } from "./session-provider-boundary";
  import type { CompactionEntry, SessionEntry } from "./session-entries";
  import type { SessionManager } from "./session-manager";
- import { isPersistenceTruncatedString } from "./session-persistence";
+ import { applyShakeImages, SHAKE_DELTA_TYPE, type ShakeDelta, shakePlanDelta } from "./shake-delta";
 @@ -625,6 +628,12 @@
  		signal: AbortSignal | undefined,
  		model: Model,
@@ -4207,7 +4215,7 @@
  	obfuscateTextForProvider(text: string | undefined): string | undefined;
  	obfuscatePreparationForProvider(preparation: CompactionPreparation): CompactionPreparation;
  	/** Gated cache identity: the agent's explicit key, else the Task family key when `model` opts in. */
-@@ -2268,7 +2277,7 @@
+@@ -2254,7 +2263,7 @@
  			) {
  				this.#host.emitNotice(
  					"warning",
@@ -4216,7 +4224,7 @@
  					"compaction",
  				);
  				try {
-@@ -2967,6 +2976,14 @@
+@@ -2956,6 +2965,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
  			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
@@ -4231,7 +4239,7 @@
  		if (!method) return;
  		this.#startSpeculationRun(contextTokens, method);
  	}
-@@ -3123,6 +3140,14 @@
+@@ -3112,6 +3129,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
  			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
@@ -4246,7 +4254,7 @@
  		if (!method) return false;
  		const thresholdTokens = resolveThresholdTokens(contextWindow, settings);
  		const graceCapTokens = Math.min(
-@@ -3209,8 +3234,11 @@
+@@ -3198,8 +3223,11 @@
  			if (compactionPrep.kind === "fromHook") return clear();
  			const candidates = this.#getCompactionModelCandidates(
  				this.#host.modelRegistry.getAvailable(),
@@ -4260,7 +4268,7 @@
  					: undefined,
  			);
  			if (candidates.length === 0) return clear();
-@@ -4679,6 +4707,71 @@
+@@ -4778,6 +4806,71 @@
  			this.#host.convertToLlmForSideRequest(messages, candidate, { withImageDescriptions: !!describeFor });
  	}
  
@@ -4332,7 +4340,7 @@
  	async #compactWithFallbackModel(
  		method: CompactionMethod,
  		preparation: CompactionPreparation,
-@@ -4722,6 +4815,9 @@
+@@ -4821,6 +4914,9 @@
  							? (payload, model, signal) =>
  									this.#host.extensionRunner?.emitBeforeProviderRequest(payload, model, signal)
  							: undefined,
@@ -4342,7 +4350,7 @@
  						// Route every summarization HTTP request through the
  						// session's side-stream transport so the provider
  						// concurrency cap (e.g. providers.ollama-cloud.maxConcurrency)
-@@ -7318,6 +7414,7 @@
+@@ -7423,6 +7519,7 @@
  									remoteSystemPrompt: this.#host.agent.state.systemPrompt,
  									...this.#sessionSummaryOptions(candidate, convertToLlm, telemetry),
  									initiatorOverride: "agent",
@@ -4350,7 +4358,7 @@
  									codexCompaction,
  									// On the final soft fallback, split summaries recover independently: a failed
  									// prefix does not repeat a successful history request. Other fallbacks and
-@@ -7334,9 +7431,11 @@
+@@ -7439,9 +7536,11 @@
  							);
  							break;
  						} catch (error) {
@@ -4363,7 +4371,7 @@
  
  							const message = error instanceof Error ? error.message : String(error);
  							const id = AIError.classify(
-@@ -7347,7 +7446,7 @@
+@@ -7452,7 +7551,7 @@
  								if (!nativeCompactionFailure) lastError = this.#buildCompactionAuthError();
  								break;
  							}
@@ -4372,7 +4380,7 @@
  								const nativeFailure = error instanceof NativeCompactionError;
  								logger.warn(
  									nativeFailure
-@@ -7399,9 +7498,11 @@
+@@ -7504,9 +7603,11 @@
  								retrySettings.enabled &&
  								attempt < retrySettings.maxRetries &&
  								!AIError.is(id, AIError.Flag.ContextOverflow) &&
@@ -4387,16 +4395,16 @@
  							if (!shouldRetry) {
  								if (error instanceof NativeCompactionError) {
  									nativeCompactionFailure ??= { error, provider: candidate.provider };
-@@ -7580,7 +7681,7 @@
+@@ -7685,7 +7786,7 @@
  				},
  			});
  		} catch (error) {
 -			if (autoCompactionSignal.aborted) {
 +			if (autoCompactionSignal.aborted || error instanceof CompactionCancelledError) {
- 				await this.#emitLifecycleEvent(
+ 				await emitAuto(
  					{
  						type: "auto_compaction_end",
-@@ -7612,10 +7713,11 @@
+@@ -7717,10 +7818,11 @@
  						result: undefined,
  						aborted: false,
  						willRetry: false,
@@ -4479,7 +4487,7 @@
  	/** Applies session-level stream hooks and provider defaults to a side request. */
 --- a/pi-coding-agent/src/task/executor.ts
 +++ b/pi-coding-agent/src/task/executor.ts
-@@ -1531,6 +1531,10 @@
+@@ -1550,6 +1550,10 @@
  			// rejected the context (#13211). A per-spawn override still wins.
  			"compaction.midTurnEnabled": true,
  			...overrides,

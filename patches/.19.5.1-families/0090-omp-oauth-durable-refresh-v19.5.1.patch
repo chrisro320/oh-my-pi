@@ -3481,7 +3481,7 @@
          credentialId: number,
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -11407,12 +11407,36 @@
+@@ -11548,12 +11548,36 @@
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
  			const apiKey = await logger.time("prompt:apiKey", () => this.#modelRegistry.getApiKey(model, this.sessionId));

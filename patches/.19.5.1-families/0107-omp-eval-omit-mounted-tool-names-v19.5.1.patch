@@ -1,6 +1,6 @@
 --- a/src/session/session-tools.ts
 +++ b/src/session/session-tools.ts
-@@ -1069,8 +1069,7 @@
+@@ -1106,8 +1106,7 @@
  			findHintVisible: this.getEnabledToolNames().includes("find"),
  			evalPreludes: this.#host.evalPreludes(),
  			sessionAgents: this.#host.sessionAgents(),
@@ -10,7 +10,7 @@
  			perCallModelAdvertisement: getPerCallModelAdvertisement(
  				this.#host.settings,
  				this.#host.model(),
-@@ -1271,6 +1270,21 @@
+@@ -1308,6 +1307,21 @@
  		return [...names];
  	}
  

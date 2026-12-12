@@ -1,60 +1,60 @@
 {
   "schema_version": 1,
-  "version": "19.4.10",
+  "version": "19.5.1",
   "upstream_commit": "c308970263ae13744ea15ab67302e3dac840e266",
   "archives": [
     {
       "name": "@oh-my-pi/pi-agent-core",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-agent-core/-/pi-agent-core-19.4.10.tgz",
-      "integrity": "sha512-yhff+H/ZxWsTRpiG1IVBxzj3q4suBCD+jYVq3xGR9DR1CDinKP7l8H/rknQweBT0DC/fv82WtA6Yhlev9oJm2Q==",
-      "sha1": "0fe9fff380de7d286dcdad8f6a43e1ec1c4653e0",
-      "sha256": "10f55967440918d91c58911544eb715cd2b3487ad35fac626e958f14ee8603c1",
-      "bytes": 386506,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-agent-core/-/pi-agent-core-19.5.1.tgz",
+      "integrity": "sha512-uFyn9jGsY5NkFLU+kjLNAXS/iPcmKFeHLGqfZepWUP5QOiOxfDjYR2NRQcH0qX2bUpaRR1tNcytKfFeUPf7pVQ==",
+      "sha1": "f314ee2f93dc31caa89eca3c8b57eac42621210d",
+      "sha256": "a6a7bfd9a88af88e73aad42a32842a85e82c9b122271d9824c6291882c3eb1d1",
+      "bytes": 389548,
       "package": "pi-agent-core"
     },
     {
       "name": "@oh-my-pi/pi-ai",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-ai/-/pi-ai-19.4.10.tgz",
-      "integrity": "sha512-++FfvoWgEBu6mx+lFTW+eEMstYNR1RytCkWRZnHhsQQkDdMcwJ3yyNncVO2B8EjGwDL0xr+qUU22tOg5GGwG5w==",
-      "sha1": "0db795b22da5c354e828ffa1a3cc18950660d50d",
-      "sha256": "0ca9513319c79e11aa7df792b187abfeb9547bab61d238654f4ef8e3b2571cbb",
-      "bytes": 2268465,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-ai/-/pi-ai-19.5.1.tgz",
+      "integrity": "sha512-Chw1+lmTYX+p7ROP/8nfp+i+HjkGluWkkxdho5R/OkcUZ9NP9JXLtySq0dDcoHMJrILPHrPoeysJHXX+2o+rmw==",
+      "sha1": "41030b5c35a9e5cb0b52ff972d93fbda32396125",
+      "sha256": "8d00a6a66107e9191c8e40a3aa936e64ccc3d224d032fec828b5b169ea45853f",
+      "bytes": 2269300,
       "package": "pi-ai"
     },
     {
       "name": "@oh-my-pi/pi-catalog",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-catalog/-/pi-catalog-19.4.10.tgz",
-      "integrity": "sha512-wUR955OfY+M93fQJ2xVf9XpsLojx+1u6bmYgYU81+2D4yiFyXtAvwx9jWfJPkGGvXQPu4KsUYXKVAGZG32qoSw==",
-      "sha1": "08055050bb2746dd682676089b816cdd80f74e68",
-      "sha256": "9b4993f18a673edd59a260bf18ddfa37a7e472bf87df4c9a2ecc8da3846eb302",
-      "bytes": 1092155,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-catalog/-/pi-catalog-19.5.1.tgz",
+      "integrity": "sha512-8HCPdR/f0WYqkSD639WtFOwH3nHApmeFz0MAmI/tflmt70mYmth5r35Wug1BOU6HdFatzHJ6jUb3rN1nuhQSsA==",
+      "sha1": "e871a7dc7a78b35af58c8201eec11738b2b4c5a2",
+      "sha256": "4182ad69c39148b896ebcad70038adee3bd1a628bbb24aab5bda37fdb5e588a5",
+      "bytes": 1100813,
       "package": "pi-catalog"
     },
     {
       "name": "@oh-my-pi/pi-coding-agent",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.4.10.tgz",
-      "integrity": "sha512-VHDnSh7VNP8plft+1aDgyBIsd0lGyBhPTCTWZxnbaK96ekc0/xlPMn4oZMaQYB6XFr5VmKhY+gvtegazzEQasQ==",
-      "sha1": "43b627167f3abf904cbc3b1cd4e07da039edba35",
-      "sha256": "12d0a46728b840e141d4902a3e408c9ad20d1c95a7509be9d37e1e52ce95fe66",
-      "bytes": 21643263,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-coding-agent/-/pi-coding-agent-19.5.1.tgz",
+      "integrity": "sha512-/rW+hdAZSLNHojDiXDD0dqzej07iwqMIPgGRDY1xOQcMw7Qr8S7qRE/Oi/OL+Kkv8XSd4/aNui5gwTNgCjgf7A==",
+      "sha1": "1d9b0b5777ec3d3e37fb839785d606e9ad0daba2",
+      "sha256": "2fff8c5d7bfd6eabd26ec83f0795fbcb8fc10808fb1b599f63d05bf2bdbcebbd",
+      "bytes": 21945185,
       "package": "pi-coding-agent"
     },
     {
       "name": "@oh-my-pi/pi-tui",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-tui/-/pi-tui-19.4.10.tgz",
-      "integrity": "sha512-wJyx8X/b8BUf/BQ2gK76FLzVQgNDPOX5ayId8yyOZpeP1kfdvdxOE4mIYGdqyPfHfzLLFq7tQKaN4pRvpIlVbw==",
-      "sha1": "4a8baa85dfac2d3b147875fad0be414e2f3cbb20",
-      "sha256": "cb86f9b721af2cc699f2eb4ed49432a6175ca152acd2091d09d03c369b7157ca",
-      "bytes": 605732,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/pi-tui/-/pi-tui-19.5.1.tgz",
+      "integrity": "sha512-Sfdb/XlIyi9p+NzlSf0Ih1F8W7J7G87DzV1G5D+9VU2/tPXoVLv4pR+UHYSXvoZtJWLQEQz++GsvOg0CxhISrQ==",
+      "sha1": "6b73cefa04de98b386652404ea0a04f994dc9ff7",
+      "sha256": "d316cc2bd925bbfddf67a029d3377237e03b4343c4909ab76c15d1ad1cbf7055",
+      "bytes": 614151,
       "package": "pi-tui"
     },
     {
       "name": "@oh-my-pi/snapcompact",
-      "tarball": "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-19.4.10.tgz",
-      "integrity": "sha512-mYs2eG2n79ut2Yvx3p2McVBTt7SV46qk05zT9e0B9b73WF6OW4hl9aA5tYNWn+3nZaVyQnO6I5wTztfZEnO2jg==",
-      "sha1": "b667e522036c414bd099b0e8ef430bd7ff9bc5c6",
-      "sha256": "2808da3b416dfdcb355b4b28baa8337d6cb13170a98a792db9f874321802e2e5",
-      "bytes": 59441,
+      "tarball": "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-19.5.1.tgz",
+      "integrity": "sha512-Zt/sPE6gsmfHEkgXn9Nvci7PKusglASRBYcdHYagOIIzUWotTcvONjNIG6rhcf7tON4/ct2nMz/iQlZgYX7IFw==",
+      "sha1": "46160e2d51245d4b01a04d707dfafcd503433eeb",
+      "sha256": "7e14607161e1292bfd4bbc2c1266dc3ca5ea7f0cbe9a979f26db6e305cac7e7b",
+      "bytes": 59907,
       "package": "snapcompact"
     }
   ],
@@ -97,8 +97,8 @@
         "pi-coding-agent/src/thread/session-mirror.ts",
         "pi-coding-agent/src/thread/session-publisher.ts"
       ],
-      "patch": ".19.4.10-families/0105-omp-usage-scoped-polling-v19.4.10.patch",
-      "sha256": "3ddb9b91e3f0b419b58da79a24bfcf49782790d2fdc6e498c653591ef0716abf"
+      "patch": ".19.5.1-families/0105-omp-usage-scoped-polling-v19.5.1.patch",
+      "sha256": "7f019725f124a6cc69ec211e2735846bea29479e59e379a245bf22c22a24b678"
     },
     {
       "id": "family-image-budget-snapcompact",
@@ -110,8 +110,8 @@
         "pi-catalog/src/compat/rules.json",
         "pi-catalog/src/compat/rules/providers/image-budget.kdl"
       ],
-      "patch": ".19.4.10-families/family-image-budget-snapcompact-v19.4.10.patch",
-      "sha256": "9a9ddcb0e13f95668c4fa445dfdd7993d98791a5828b2feaa12a9d9aa11bbd15"
+      "patch": ".19.5.1-families/family-image-budget-snapcompact-v19.5.1.patch",
+      "sha256": "5054837b22c889849e09688981e746e3ae07c54ef6ad66fe55b075f4c49db29b"
     },
     {
       "id": "family-persistent-prefix-resume",
@@ -148,8 +148,8 @@
         "pi-coding-agent/src/session/turn-recovery.ts",
         "pi-coding-agent/src/thinking/levels.ts"
       ],
-      "patch": ".19.4.10-families/family-persistent-prefix-resume-v19.4.10.patch",
-      "sha256": "18956e1c51547ab3ef61c7ff4b452b90560341a7ef95325a37136d7c09ca0298"
+      "patch": ".19.5.1-families/family-persistent-prefix-resume-v19.5.1.patch",
+      "sha256": "42cc54a5762f4fa77d11f1693c37a9bb780bc240a8e5228941a488482ef75b67"
     },
     {
       "id": "0046-omp-supersede-warm-prefix-guard",
@@ -160,8 +160,8 @@
       "paths": [
         "pi-coding-agent/src/session/session-maintenance.ts"
       ],
-      "patch": ".19.4.10-families/0046-omp-supersede-warm-prefix-guard-v19.4.10.patch",
-      "sha256": "d56799f97510dd12b3397445a959fd7a0283cc1428bb36f7e9d5e64d10e8abd7"
+      "patch": ".19.5.1-families/0046-omp-supersede-warm-prefix-guard-v19.5.1.patch",
+      "sha256": "93f6bdd8380399d7b0b19563c4f9992589bc9257f928ead5a0a5653b7003ead2"
     },
     {
       "id": "0069-omp-codex-effort-history-resume",
@@ -174,8 +174,8 @@
         "pi-ai/src/providers/openai-codex-responses.ts",
         "pi-ai/src/types.ts"
       ],
-      "patch": ".19.4.10-families/0069-omp-codex-effort-history-resume-v19.4.10.patch",
-      "sha256": "341c2d0e9b5369e7977a8055a52c695af0a8504ec223f2602c786935ecbce059"
+      "patch": ".19.5.1-families/0069-omp-codex-effort-history-resume-v19.5.1.patch",
+      "sha256": "fed82382fe0c72e62d954d67f7e55bdb3bb221e6959e8581d35f0fde9f4f1c33"
     },
     {
       "id": "0074-omp-anthropic-context-cache-boundaries",
@@ -187,8 +187,8 @@
         "pi-ai/src/providers/anthropic-images.ts",
         "pi-ai/src/providers/anthropic.ts"
       ],
-      "patch": ".19.4.10-families/0074-omp-anthropic-context-cache-boundaries-v19.4.10.patch",
-      "sha256": "43ea361e6f73ad4cdebfb83526a4f00153a2e3d636dc8bfb50ab5656e46d6dc5"
+      "patch": ".19.5.1-families/0074-omp-anthropic-context-cache-boundaries-v19.5.1.patch",
+      "sha256": "fe1108ef96493005d4d44f716ffb35bfe0cedb4f9e31e0bbc6d7541f7fb64084"
     },
     {
       "id": "family-input-translation",
@@ -249,8 +249,8 @@
         "pi-coding-agent/src/ui/overlays/pickers/transcript-turns.tsx",
         "pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
       ],
-      "patch": ".19.4.10-families/family-input-translation-v19.4.10.patch",
-      "sha256": "5a8b5b1d2b5c9168fd3cd7c82f0c048e2f9984536a8bc582f8a132e9d83a9b30"
+      "patch": ".19.5.1-families/family-input-translation-v19.5.1.patch",
+      "sha256": "c6e3eda861b9bc335c11bc3e5dfdbf103c4cbf8c168a826b800a606a9ca67fbd"
     },
     {
       "id": "family-compaction",
@@ -295,8 +295,8 @@
         "pi-coding-agent/src/session/session-provider-boundary.ts",
         "pi-coding-agent/src/task/executor.ts"
       ],
-      "patch": ".19.4.10-families/family-compaction-v19.4.10.patch",
-      "sha256": "558ba9aaea3590140f1256457fce03e5d85cfda45245f0502793c056e348272f"
+      "patch": ".19.5.1-families/family-compaction-v19.5.1.patch",
+      "sha256": "99a5bde04ad0baec66826b8d8ef8528586daa49b6e819aafd9c1fee83d35e378"
     },
     {
       "id": "0090-omp-oauth-durable-refresh",
@@ -345,8 +345,8 @@
         "pi-coding-agent/src/thread/services/auth.ts",
         "pi-coding-agent/src/ui/overlays/panels/mcp-add-wizard-model.ts"
       ],
-      "patch": ".19.4.10-families/0090-omp-oauth-durable-refresh-v19.4.10.patch",
-      "sha256": "6e18d97ddb698c7ed70a4349c104ddb2f872d3d0d5c22954df19300af98d05be"
+      "patch": ".19.5.1-families/0090-omp-oauth-durable-refresh-v19.5.1.patch",
+      "sha256": "13d55d99dbbf9c540982b2efa0730c22c39b059210201daf4c95f22a0a79990b"
     },
     {
       "id": "0094-omp-anthropic-thinking-drop-resume",
@@ -359,8 +359,8 @@
         "pi-ai/src/providers/anthropic.ts",
         "pi-ai/src/types.ts"
       ],
-      "patch": ".19.4.10-families/0094-omp-anthropic-thinking-drop-resume-v19.4.10.patch",
-      "sha256": "a35e261ea2c6b328fd5277876a45d9caee9ee78715d79978f6ec14a5b795ad67"
+      "patch": ".19.5.1-families/0094-omp-anthropic-thinking-drop-resume-v19.5.1.patch",
+      "sha256": "f72625684d581109f77188abf7a78acf005a6b27ae1e4d71d9ea1cacd062cce5"
     },
     {
       "id": "0098-omp-tls-verify-transient-retry",
@@ -371,7 +371,7 @@
       "paths": [
         "pi-ai/src/error/flags.ts"
       ],
-      "patch": ".19.4.10-families/0098-omp-tls-verify-transient-retry-v19.4.10.patch",
+      "patch": ".19.5.1-families/0098-omp-tls-verify-transient-retry-v19.5.1.patch",
       "sha256": "c785e21ad043f8df25d7c4c1b28df05264d5ed4acff681c5b71c85e39e04d358"
     },
     {
@@ -383,8 +383,8 @@
       "paths": [
         "pi-coding-agent/src/task/executor.ts"
       ],
-      "patch": ".19.4.10-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.4.10.patch",
-      "sha256": "56f65dd70b9e06aa91fbeeceb72af2f3f9fe24c2477e1b11c825de374dbe48f1"
+      "patch": ".19.5.1-families/0101-omp-subagent-warm-revival-persisted-prompt-v19.5.1.patch",
+      "sha256": "f3b4f7bb96a5bc1ac2027f469e0bc30503bb10dc446ae9f684eb22b21e5bab25"
     },
     {
       "id": "0104-omp-rollover-answered-request",
@@ -396,8 +396,8 @@
         "pi-coding-agent/src/prompts/system/experimental-context-rollover-answered-request.md",
         "pi-coding-agent/src/session/session-context.ts"
       ],
-      "patch": ".19.4.10-families/0104-omp-rollover-answered-request-v19.4.10.patch",
-      "sha256": "ec46fa6cb838b4fb831107d53be176da4cff830079eb5ba04464ce3b10bea846"
+      "patch": ".19.5.1-families/0104-omp-rollover-answered-request-v19.5.1.patch",
+      "sha256": "cadea609cc2e79921cdf2e3053456c83f25c8812fef234e25845eb4984bed009"
     },
     {
       "id": "0106-omp-context-notes-same-branch-save",
@@ -408,7 +408,7 @@
       "paths": [
         "pi-coding-agent/src/tools/context-notes.ts"
       ],
-      "patch": ".19.4.10-families/0106-omp-context-notes-same-branch-save-v19.4.10.patch",
+      "patch": ".19.5.1-families/0106-omp-context-notes-same-branch-save-v19.5.1.patch",
       "sha256": "0d1338dd3e81de10a8025f3bd685f40d55ddf4e4a0c32bb21da9a3d2283c5e49"
     },
     {
@@ -420,8 +420,8 @@
       "paths": [
         "pi-coding-agent/src/session/session-tools.ts"
       ],
-      "patch": ".19.4.10-families/0107-omp-eval-omit-mounted-tool-names-v19.4.10.patch",
-      "sha256": "0a08d57525bb11e97974569baafdb2d2acd0851a80b53789e3ac4c89d7e4b382"
+      "patch": ".19.5.1-families/0107-omp-eval-omit-mounted-tool-names-v19.5.1.patch",
+      "sha256": "5a89b4f0373b82ee7c569178b0c48f1cc7496623723deea150f23fc3ebcc0338"
     },
     {
       "id": "0108-omp-mcp-tool-command-overflow-bound",
@@ -432,20 +432,8 @@
       "paths": [
         "pi-coding-agent/src/sdk.ts"
       ],
-      "patch": ".19.4.10-families/0108-omp-mcp-tool-command-overflow-bound-v19.4.10.patch",
-      "sha256": "215655ba91ad3a51f8d7c4a8e8a6c289b3e144e707a6c89a7398483e81d816e6"
-    },
-    {
-      "id": "0109-omp-history-current-query-view",
-      "root": "AGENT",
-      "capabilities": [
-        "0109"
-      ],
-      "paths": [
-        "pi-coding-agent/src/internal-urls/history-protocol.ts"
-      ],
-      "patch": ".19.4.10-families/0109-omp-history-current-query-view-v19.4.10.patch",
-      "sha256": "0599ee80c46ea25a9104c925d6bbf46fa995de6ab78a21dacfb89d3d6fae1c67"
+      "patch": ".19.5.1-families/0108-omp-mcp-tool-command-overflow-bound-v19.5.1.patch",
+      "sha256": "ca0bf7e2f976db8a3af5ede326a804247b508c8b75a2ac6f27b511cec749717f"
     },
     {
       "id": "0110-omp-mcp-mount-scope-isolation",
@@ -460,8 +448,8 @@
         "pi-coding-agent/src/thread/services/integrations.ts",
         "pi-coding-agent/src/thread/services/mcp-remote.ts"
       ],
-      "patch": ".19.4.10-families/0110-omp-mcp-mount-scope-isolation-v19.4.10.patch",
-      "sha256": "ad28ea83c0a485dc25385361cfcbc2e223549c6e2b7dcb6489247e519f8b67bc"
+      "patch": ".19.5.1-families/0110-omp-mcp-mount-scope-isolation-v19.5.1.patch",
+      "sha256": "e807bbc1e075870af3cb8479ce1be6d15b2b4c502715c32df233b4a90038c388"
     },
     {
       "id": "0111-omp-btw-collapsed-window-notes",
@@ -472,7 +460,7 @@
       "paths": [
         "pi-coding-agent/src/modes/controllers/btw-controller.ts"
       ],
-      "patch": ".19.4.10-families/0111-omp-btw-collapsed-window-notes-v19.4.10.patch",
+      "patch": ".19.5.1-families/0111-omp-btw-collapsed-window-notes-v19.5.1.patch",
       "sha256": "82773ccc8739bcdaeeec261fafe2b13999f32557af181b7a2a955378e7971b1e"
     },
     {
@@ -491,7 +479,7 @@
         "pi-coding-agent/src/tools/builtin-names.ts",
         "pi-coding-agent/src/tools/context-notes.ts"
       ],
-      "patch": ".19.4.10-families/0112-omp-context-notes-merge-v19.4.10.patch",
+      "patch": ".19.5.1-families/0112-omp-context-notes-merge-v19.5.1.patch",
       "sha256": "d80ca0f7160b830e2f295797a3d412b6291bb6ac6f7a93d77cfdd6cb4461ca3e"
     }
   ],
@@ -543,6 +531,12 @@
       "source": "pi-coding-agent/src/session/date-cwd-reminder.ts",
       "evidence": ".retired/11-09-0038-upstream-adopted/consumer-proof-0038.md",
       "contract": "The date/cwd reminder is a journaled placement on the message chain (createSessionDateCwdReminderJournal/renderDateCwdReminder in upstream 18.18.6), so the provider-facing messages[0] stays byte-identical across resume, branch, fork, transfer and subagent revival with the clock moved one day; no local provider tail remains."
+    },
+    {
+      "capability": "0109",
+      "family": "0109-omp-history-current-query-view",
+      "source": "pi-coding-agent/src/internal-urls/history-protocol.ts",
+      "contract": "Upstream #22441: history://current and history://current/full with ?detail, ?budget or ?turns render the transcript view with the reader thinking rule; bare URLs retain the raw view."
     }
   ],
   "companions": [
@@ -581,5 +575,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "39075a3f5ac76f1f23c9e8a062961700805e677224769b6c802d60937d5eef4d"
+  "candidate_tree_sha256": "8a441b2405e4bbb365865b7b0e8f82da9b09c79c224939b010a10a9463ccc2f8"
 }
