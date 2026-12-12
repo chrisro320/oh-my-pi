@@ -20,3 +20,4 @@ After review, move accepted task folders into `.tasks/archive/` at any depth. To
 - [review] 12-09-omp-19410-upgrade  OMP 升級到 19.4.10（計畫與實作同一任務） — acceptance: 4/4 — report: .tasks/stage/12-09-omp-19410-upgrade/report.html — from: 12-05-omp-1944-upgrade
 - [review] 12-11-context-notes-merge  Preserve working memory across topic switches — acceptance: 9/9 — from: 11-10-context-notes-diagnostics
 - [dropped] 12-12-notes-midpoint-reminder  Remind once at 45% only when the window has no notebook save — reason: User declined: a conditional 45% reminder adds companion maintenance across OMP upgrades for little gain; the native ne… — from: 12-11-context-notes-merge
+- [review] 12-12-omp-1951-upgrade  Upgrade OMP to 19.5.1 — acceptance: 6/6 — report: .tasks/stage/12-12-omp-1951-upgrade/report.html — from: 12-09-omp-19410-upgrade
