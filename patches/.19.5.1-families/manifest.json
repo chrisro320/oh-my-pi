@@ -481,6 +481,27 @@
       ],
       "patch": ".19.5.1-families/0112-omp-context-notes-merge-v19.5.1.patch",
       "sha256": "d80ca0f7160b830e2f295797a3d412b6291bb6ac6f7a93d77cfdd6cb4461ca3e"
+    },
+    {
+      "id": "0113-omp-context-noise",
+      "root": "AGENT",
+      "capabilities": [
+        "0113"
+      ],
+      "paths": [
+        "pi-coding-agent/dist/types/session/context-notes-index.d.ts",
+        "pi-coding-agent/dist/types/session/context-notes.d.ts",
+        "pi-coding-agent/src/prompts/system/context-notes-update.md",
+        "pi-coding-agent/src/prompts/system/context-notes.md",
+        "pi-coding-agent/src/prompts/system/tool-command-mount-notice.md",
+        "pi-coding-agent/src/prompts/tools/context-notes.md",
+        "pi-coding-agent/src/session/context-notes-index.ts",
+        "pi-coding-agent/src/session/context-notes.ts",
+        "pi-coding-agent/src/session/session-context.ts",
+        "pi-coding-agent/src/session/session-tools.ts"
+      ],
+      "patch": ".19.5.1-families/0113-omp-context-noise-v19.5.1.patch",
+      "sha256": "9de9c850e5b3ace11d83ef44e531a776902bf086232376a67007d327d621a95c"
     }
   ],
   "upstream_adoptions": [
@@ -575,5 +596,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "8a441b2405e4bbb365865b7b0e8f82da9b09c79c224939b010a10a9463ccc2f8"
+  "candidate_tree_sha256": "02355e3bdbe5966ff4490139093f57fb7b2a8ffb7e56ed2d1d51b70f2990f352"
 }

@@ -64,11 +64,8 @@ try {
 	assert.deepEqual([shrunk.constraints, shrunk.decisions], [[c], decisions]);
 	await assert.rejects(save({ topics: [{ id: "pack", blockers: "鎖".repeat(6000) }] }), /16384/);
 	assert.equal(await read(), pressure.text);
-	const step = (i: number) => ({ ...measure, id: `w-${i}`, summary: `Archived optimization step ${i} with benchmark evidence` });
-	let n = 0;
-	while (await save({ topics: [step(n)] }).then(() => ++n, error => assert.match(String(error), /drop.*mode:replace/)));
 	await assert.rejects(save({ topics: [{ id: "pack", drop: true }] }), /can be dropped/);
-	assert.ok(n > 100 && (await save({ topics: [{ id: "w-0", drop: true }, { id: "w-1", drop: true }, step(n)] })).bytes <= 16384);
+	assert.ok(!parse((await save({ topics: [{ id: "t-2", drop: true }] })).text).topics.some(t => t.id === "t-2"));
 	sm.appendCustomEntry("experimental_context_notes", { version: 1, text: fence({ constraints: [], topics: [{ ...pack, note: "x" }], decisions: [] }) });
 	await assert.rejects(save({ topics: [pack] }), /stored notebook revision is invalid.*mode:replace/);
 	await save({ constraints: [], topics: [pack], decisions: [] }, "replace");
