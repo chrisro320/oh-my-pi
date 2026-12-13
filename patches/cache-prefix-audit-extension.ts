@@ -155,6 +155,8 @@ const PREFIX_KEYS: Record<string, true> = {
 const IGNORED_ENVELOPE_KEYS: Record<string, true> = {
 	requestId: true,
 	sessionId: true,
+	diagnostics: true,
+	thread: true,
 };
 
 /** Sub-keys inside `labels` that legitimately increment every turn. Stable
@@ -266,11 +268,42 @@ function textOf(content: unknown): string {
  *  block array, Google Antigravity sends a `{role, parts}` systemInstruction
  *  object, and OpenAI sends a plain string. Each block is hashed separately so
  *  one drifting block is pinpointed rather than hashed into an opaque whole. */
+function isAnthropicBillingHeaderBlock(block: unknown): boolean {
+	const text = typeof block === "string" ? block : isRecord(block) && typeof block.text === "string" ? block.text : "";
+	return text.startsWith("x-anthropic-billing-header:");
+}
+
 function systemBlocks(raw: unknown): unknown[] {
 	if (raw === undefined || raw === null) return [];
-	if (Array.isArray(raw)) return raw;
-	if (isRecord(raw) && Array.isArray(raw.parts)) return raw.parts;
-	return [raw];
+	const blocks = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.parts) ? raw.parts : [raw];
+	if (blocks.length > 0 && isAnthropicBillingHeaderBlock(blocks[0])) return blocks.slice(1);
+	return blocks;
+}
+
+function summarizeInputTransformations(
+	raw: unknown,
+): { count: number; reasons: string[]; firstPath?: string; lastPath?: string } | undefined {
+	if (!Array.isArray(raw) || raw.length === 0) return undefined;
+	const reasons = new Set<string>();
+	let firstPath: string | undefined;
+	let lastPath: string | undefined;
+	let count = 0;
+	for (const entry of raw) {
+		if (!isRecord(entry)) continue;
+		count++;
+		if (typeof entry.reason === "string" && entry.reason.length > 0) reasons.add(entry.reason);
+		if (typeof entry.path === "string" && entry.path.length > 0) {
+			if (firstPath === undefined) firstPath = entry.path;
+			lastPath = entry.path;
+		}
+	}
+	if (count === 0) return undefined;
+	return {
+		count,
+		reasons: [...reasons].sort(),
+		...(firstPath !== undefined ? { firstPath } : {}),
+		...(lastPath !== undefined && lastPath !== firstPath ? { lastPath } : {}),
+	};
 }
 
 /** Pull the cached-prefix sections out of either wire shape.
@@ -1049,14 +1082,25 @@ export default function (pi: ExtensionAPI): void {
 			// cacheRead / (cacheRead + cacheWrite + input). Below 50% the
 			// turn is reported as a miss even when some bytes were reused —
 			// a near-full recompute must never read as "hit".
+			const inputTransformations =
+				"inputTransformations" in message ? summarizeInputTransformations(message.inputTransformations) : undefined;
 			const denom = cacheRead + cacheWrite + input;
 			const strictPct = denom > 0 ? ((cacheRead / denom) * 100).toFixed(1) : "0.0";
+			const cacheStatus = denom === 0 ? "unknown" : cacheRead / denom >= 0.5 ? "hit" : "miss";
+			const transformReason = inputTransformations?.reasons[0];
+			const transformCause =
+				cacheStatus === "miss" && transformReason !== undefined ? `input_transformation:${transformReason}` : "unknown";
+			const transformNote = inputTransformations
+				? `; ${inputTransformations.count} ${transformReason ?? "input_transformation"}${inputTransformations.firstPath ? ` from ${inputTransformations.firstPath}` : ""}`
+				: "";
 			const verdict =
 				denom === 0
 					? "unknown (no input usage; uncorrelated)"
-					: cacheRead / denom >= 0.5
-						? `hit (strict ${strictPct}%; uncorrelated)`
-						: `MISS (strict ${strictPct}%; cause unknown — uncorrelated)`;
+					: cacheStatus === "hit"
+						? `hit (strict ${strictPct}%; uncorrelated${transformNote})`
+						: transformCause !== "unknown"
+							? `MISS (strict ${strictPct}%${transformNote})`
+							: `MISS (strict ${strictPct}%; cause unknown — uncorrelated)`;
 
 			write(
 				LOG_PATH,
@@ -1065,11 +1109,12 @@ export default function (pi: ExtensionAPI): void {
 					observedSessionId,
 					model: model ?? "unknown",
 					usage: { input, cacheRead, cacheWrite },
-					cacheStatus: denom === 0 ? "unknown" : cacheRead / denom >= 0.5 ? "hit" : "miss",
+					cacheStatus,
 					strictHitRate: denom > 0 ? cacheRead / denom : undefined,
+					...(inputTransformations ? { inputTransformations } : {}),
 					verdict,
-					correlation: "unavailable",
-					cause: "unknown",
+					correlation: transformCause !== "unknown" ? "message-self" : "unavailable",
+					cause: transformCause,
 				})}\n`,
 				true,
 			);
@@ -1102,6 +1147,7 @@ export {
 	safeSessionId,
 	sessionKeyOf,
 	statePathFor,
+	summarizeInputTransformations,
 	systemBlocks,
 	textOf,
 	ttlSignature,

@@ -502,6 +502,21 @@
       ],
       "patch": ".19.5.1-families/0113-omp-context-noise-v19.5.1.patch",
       "sha256": "a6cb03e2d9157099dc5be9d16bbca18e61ef5477d891a47a99e5186b559d8399"
+    },
+    {
+      "id": "0114-omp-anthropic-tool-wire-name-replay",
+      "root": "AI",
+      "capabilities": [
+        "0114"
+      ],
+      "paths": [
+        "pi-ai/dist/types/types.d.ts",
+        "pi-ai/src/providers/anthropic.ts",
+        "pi-ai/src/providers/claude-code-turn.ts",
+        "pi-ai/src/types.ts"
+      ],
+      "patch": ".19.5.1-families/0114-omp-anthropic-tool-wire-name-replay-v19.5.1.patch",
+      "sha256": "674f94fdbaee82ce4e4bf74964581f4fdb93ba2722ea72fccd66310e8cb099e0"
     }
   ],
   "upstream_adoptions": [
@@ -596,5 +611,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "810d75f60dad38ccf4dabc374c762d2d7dfa5a40fb4e62196cb6d4ffdcc51aad"
+  "candidate_tree_sha256": "db5318a3c9e431c1ae3fa97f2a9bd5aca168ea9d1af745e66ee46c95ff71bd1f"
 }

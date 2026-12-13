@@ -4,7 +4,7 @@
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.5.1 | `.19.5.1-families/plan.tsv` + `manifest.json` | 40（32 本機＋8 上游採用） | 19 | 19 |
+| 19.5.1 | `.19.5.1-families/plan.tsv` + `manifest.json` | 42（34 本機＋8 上游採用） | 21 | 21 |
 
 ## 1. 指令
 
@@ -20,7 +20,7 @@
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.5.1 能力表（40 項：32 本機＋8 上游採用）
+## 2. 19.5.1 能力表（42 項：34 本機＋8 上游採用）
 
 `family patch` 欄是 `patches/.19.5.1-families/` 下的檔名去掉 `-v19.5.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
@@ -67,6 +67,7 @@
 | 0111 | Tern 啟用 `display.collapseCompacted`（預設）時，`/btw` 對話氣泡只掛載目前可見視窗範圍內的項目（依最新 compaction 的 `firstKeptEntryId`/turn-start 裁剪起點或 `reset_boundary`），被壓縮／換窗或 `/clear` 清掉的舊 `/btw` 不再掛在全新視窗頂端，並清除其殘留焦點；仍保留於 `/btw` 歷史面板，關閉摺疊設定時亦完整恢復顯示 | `0111-omp-btw-collapsed-window-notes` |
 | 0112 | `context_notes` 預設依 ID 合併，`open` 可更新 `progress`、`blockers`、`next_actions`；`completed` 自動歸檔，換窗保留來源和決策鏈，歸檔時捨棄的 `next_actions` 會在回執列出。重用歸檔 ID 會拒存；`{"id":…,"drop":true}` 只能刪已歸檔、已取代或已撤銷的紀錄；區塊外文字送了就取代、沒送就保留；`correct` 明確更正、`replace` 整份取代（也能修復壞掉的已存版本）、`reset` 清空。接近 16 KiB 只縮短歸檔摘要並回報 ID，仍超限就保留原版並列出可刪 ID。附 `dist/types` 宣告，讓 Notes 面板等 extension 能對 `prepareContextNotes` 做型別檢查 | `0112-omp-context-notes-merge` |
 | 0113 | 降低上下文噪音：筆記注入（換窗開頭、續接）只帶 `open`／`active`／`current` 紀錄並註明省略的已結案筆數，不帶參數的 `context_notes` 仍回整本；視窗內存檔只送變動紀錄（已結案只列 ID）；超過 16 KiB 時先縮短歸檔摘要，再依結案先後移出最舊的已結案紀錄（本次存檔觸及者與有效紀錄不移），仍超限才拒存。notes-backed rollover 若發生在最後一則文字回答之後，只保留請求與該回答，不重播已結束回合的工具操作與截圖，回答已在 0104 合成訊息中完整出現就不再重複；進行中的換窗不變。MCP 掛載通知中，伺服器掛上的工具總數超過 20 個時，新工具（含分批晚到的）只列完整名稱、不附說明（說明用 `<tool-name> --help` 查），小型伺服器照舊附說明；卸載通知在同前綴工具全數卸載時收成一行 `前綴*（N tools）`；同一視窗內重新掛上已列過說明的工具只列「Available again」與數量，不重附說明與 inline help | `0113-omp-context-noise` |
+| 0114 | Anthropic OAuth／前綴編碼模式接收未帶 `_` 的 `tool_use`（如直呼未宣告的 MCP Tool Command）時保留原始 `wireName`；重放歷史、thread 重建與 `x-claude-code-sandy-plover` 皆原樣送出，不再偷偷補 `_` 破壞 `thinking.block_binding` 前綴與 prompt cache | `0114-omp-anthropic-tool-wire-name-replay` |
 
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
 

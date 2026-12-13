@@ -1,0 +1,79 @@
+--- a/dist/types/types.d.ts
++++ b/dist/types/types.d.ts
+@@ -984,6 +984,7 @@
+      * JSON function tools.
+      */
+     customWireName?: string;
++    wireName?: string;
+     /** Responses API namespace for namespaced function and custom tools. */
+     namespace?: string;
+     /** Provider-native metadata required to execute and faithfully replay this call. */
+--- a/src/providers/anthropic.ts
++++ b/src/providers/anthropic.ts
+@@ -2517,13 +2517,20 @@
+ 									...blockIndex,
+ 								});
+ 							} else if (contentBlock.type === "tool_use") {
++								const decodedName =
++									isOAuthToken || model.compat.escapeBuiltinToolNames
++										? stripClaudeToolPrefix(contentBlock.name)
++										: contentBlock.name;
++								const wireName =
++									encodeAnthropicToolName(decodedName, isOAuthToken, model.compat.escapeBuiltinToolNames) !==
++									contentBlock.name
++										? contentBlock.name
++										: undefined;
+ 								const contentIndex = openBlock(event.index, "toolCall", {
+ 									type: "toolCall",
+ 									id: contentBlock.id,
+-									name:
+-										isOAuthToken || model.compat.escapeBuiltinToolNames
+-											? stripClaudeToolPrefix(contentBlock.name)
+-											: contentBlock.name,
++									name: decodedName,
++									...(wireName !== undefined ? { wireName } : {}),
+ 									arguments: contentBlock.input ?? {},
+ 									[kStreamingPartialJson]: "",
+ 									...blockIndex,
+@@ -4813,7 +4820,13 @@
+ 					blocks.push({
+ 						type: "tool_use",
+ 						id: block.id,
+-						name: encodeAnthropicToolName(block.name, isOAuthToken, model.compat.escapeBuiltinToolNames),
++						name:
++							typeof block.wireName === "string" &&
++							block.wireName.length > 0 &&
++							msg.api === model.api &&
++							msg.provider === model.provider
++								? block.wireName
++								: encodeAnthropicToolName(block.name, isOAuthToken, model.compat.escapeBuiltinToolNames),
+ 						// The model can emit lone-surrogate escapes in arguments, rejected on
+ 						// replay; identity-preserving, so well-formed input stays byte-identical.
+ 						input: toWellFormedDeep(block.arguments ?? {}),
+--- a/src/providers/claude-code-turn.ts
++++ b/src/providers/claude-code-turn.ts
+@@ -154,7 +154,13 @@
+ 		if (message.role !== "assistant") continue;
+ 		for (const block of message.content) {
+ 			if (block.type !== "toolCall") continue;
+-			const name = applyClaudeToolPrefix(block.name);
++			const name =
++				typeof block.wireName === "string" &&
++				block.wireName.length > 0 &&
++				message.api === "anthropic-messages" &&
++				message.provider === "anthropic"
++					? block.wireName
++					: applyClaudeToolPrefix(block.name);
+ 			if (seen.has(name) || Buffer.byteLength(name) > TOOLS_USED_MAX_NAME_BYTES) continue;
+ 			const entry = JSON.stringify({ name });
+ 			const entryBytes = Buffer.byteLength(entry) + (entries.length > 0 ? 1 : 0);
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -1243,6 +1243,7 @@
+ 	 * JSON function tools.
+ 	 */
+ 	customWireName?: string;
++	wireName?: string;
+ 	/** Responses API namespace for namespaced function and custom tools. */
+ 	namespace?: string;
+ 	/** Provider-native metadata required to execute and faithfully replay this call. */

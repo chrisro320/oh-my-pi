@@ -18,3 +18,4 @@
 .19.5.1-families/0111-omp-btw-collapsed-window-notes-v19.5.1.patch	AGENT	0111
 .19.5.1-families/0112-omp-context-notes-merge-v19.5.1.patch	AGENT	0112
 .19.5.1-families/0113-omp-context-noise-v19.5.1.patch	AGENT	0113
+.19.5.1-families/0114-omp-anthropic-tool-wire-name-replay-v19.5.1.patch	AI	0114
