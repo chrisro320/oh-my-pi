@@ -501,7 +501,7 @@
         "pi-coding-agent/src/session/session-tools.ts"
       ],
       "patch": ".19.5.1-families/0113-omp-context-noise-v19.5.1.patch",
-      "sha256": "20f50cdfc44231064ccacce929a60a0c48df5dd69d7cdfd43a81641ca64f008d"
+      "sha256": "a6cb03e2d9157099dc5be9d16bbca18e61ef5477d891a47a99e5186b559d8399"
     }
   ],
   "upstream_adoptions": [
@@ -596,5 +596,5 @@
     ]
   },
   "pristine_tree_sha256": "5b1e2cbf778bd662dff3d065246e6a63b816982f4ee0c0bf8265bc2523e76456",
-  "candidate_tree_sha256": "963bb6e1c96fc6b41a594d691b30fa9b036310f0e870c7befb1f2c7e94ac1fd1"
+  "candidate_tree_sha256": "810d75f60dad38ccf4dabc374c762d2d7dfa5a40fb4e62196cb6d4ffdcc51aad"
 }
