@@ -1,9 +1,0 @@
-{
-  "command": [
-    "python3",
-    "patches/verify-no-version-literals.py"
-  ],
-  "exit": 0,
-  "stdout": "registry: 18.18.6, 18.20.0 (exactly 2: ok)\nTOTAL 0 version literals in 0 files (scanned 125; allowed: 157 in comments, 25 as since() boundaries)\n",
-  "stderr": ""
-}
