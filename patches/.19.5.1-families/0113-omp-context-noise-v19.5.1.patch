@@ -238,7 +238,16 @@
  		revision.timestamp,
 --- a/src/session/session-context.ts
 +++ b/src/session/session-context.ts
-@@ -78,6 +78,16 @@
+@@ -48,7 +48,7 @@
+ import { isIdleCompactionMarkerInfo } from "./compaction/labels";
+ import { createCompactionMarker } from "./transcript/idle-compaction-marker";
+ import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
+-import { isTerminalTextAssistantAnswer } from "./queued-messages";
++import { isHiddenUserCompanion, isTerminalTextAssistantAnswer } from "./queued-messages";
+ import {
+ 	type CompactionEntry,
+ 	type CustomMessageEntry,
+@@ -78,6 +78,38 @@
  	);
  }
  
@@ -252,27 +261,50 @@
 +	return -1;
 +}
 +
++function currentTurnStartIndex(path: readonly SessionEntry[], start: number, end: number): number {
++	for (let i = end - 1; i >= start; i--) {
++		const entry = path[i];
++		if (!isRolloverRequestEntry(entry) || isRolloverInterjection(entry)) continue;
++		let turnStart = i;
++		for (let j = i - 1; j >= start; j--) {
++			const prev = path[j];
++			if (prev.type === "custom_message") {
++				const message = customMessageEntryMessage(prev);
++				if (message && isHiddenUserCompanion(message)) {
++					turnStart = j;
++					continue;
++				}
++				break;
++			}
++			if (prev.type === "message" || prev.type === "branch_summary" || prev.type === "compaction") break;
++		}
++		return turnStart;
++	}
++	return -1;
++}
++
  function isRolloverInterjection(entry: SessionEntry): boolean {
  	if (entry.type === "message" && entry.message.role === "user") {
  		// Parent-agent steers can be standalone assignments, not edits to a human request.
-@@ -943,6 +953,16 @@
+@@ -943,6 +975,17 @@
  					  snapshotIdx < compactionIdx
  					? snapshotIdx + 1
  					: compactionIdx;
-+		const answerIdx =
++		const isNotesRollover =
 +			!options?.transcript &&
 +			!replaced &&
 +			!providerPayload &&
 +			isRecord(compaction.details) &&
-+			compaction.details.kind === "experimental-context-rollover"
-+				? finalAnswerIndex(path, retainedStart, compactionIdx)
-+				: -1;
-+		const liveStart = answerIdx >= 0 ? answerIdx : retainedStart;
++			compaction.details.kind === "experimental-context-rollover";
++		const answerIdx = isNotesRollover ? finalAnswerIndex(path, retainedStart, compactionIdx) : -1;
++		const turnStartIdx =
++			isNotesRollover && answerIdx < 0 ? currentTurnStartIndex(path, retainedStart, compactionIdx) : -1;
++		const liveStart = answerIdx >= 0 ? answerIdx : turnStartIdx >= 0 ? turnStartIdx : retainedStart;
 +		let answerReplayed = false;
  		let historyRewriteAt: number | undefined;
  		if (anthropicPayload !== undefined) {
  			const firstRetained = path[retainedStart < compactionIdx ? retainedStart : compactionIdx + 1];
-@@ -993,7 +1013,7 @@
+@@ -993,7 +1036,7 @@
  		// not to the summarized prefix. Rebuild the converter state at the cut
  		// so that the kept answer (including signed thinking) replays unchanged.
  		if (!options?.transcript) {
@@ -281,7 +313,7 @@
  				const entry = path[i];
  				const message =
  					entry.type === "message"
-@@ -1032,10 +1052,10 @@
+@@ -1032,10 +1075,10 @@
  				const entry = path[i];
  				if (!isRolloverRequestEntry(entry)) continue;
  				if (!isRolloverInterjection(entry)) {
@@ -294,7 +326,7 @@
  			}
  			interjections.reverse();
  			const budget = options?.retainedMessageTokenBudget ?? V2_RETAINED_MESSAGE_TOKEN_BUDGET;
-@@ -1057,6 +1077,9 @@
+@@ -1057,6 +1100,9 @@
  				const answered = answeredRolloverGroup(group, reply);
  				if (answered) pushMessage(answered);
  				else for (const pending of group) appendMessage(pending);
@@ -304,12 +336,12 @@
  				group = [];
  				if (next === replay.length) break;
  			}
-@@ -1071,7 +1094,7 @@
+@@ -1071,7 +1117,7 @@
  		if (!remoteReplacementHistory || options?.transcript) {
  			// Emit kept messages (before compaction, starting from firstKeptEntryId).
  			if (retainedStart < compactionIdx) {
 -				let displayStartIdx = retainedStart;
-+				let displayStartIdx = answerIdx >= 0 ? answerIdx + Number(answerReplayed) : retainedStart;
++				let displayStartIdx = answerIdx >= 0 ? answerIdx + Number(answerReplayed) : liveStart;
  				if (options?.transcript) {
  					// `findCutPoint` may leave the collapsed display's kept region
  					// mid-turn. Trim only to a new turn initiated by the user:

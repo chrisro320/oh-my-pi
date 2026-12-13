@@ -58,8 +58,24 @@ try {
 	const busy = session(false);
 	busy.sm.appendCompaction("rollover", undefined, busy.kept, 1000, rollover);
 	assert.ok(JSON.stringify(busy.sm.buildSessionContext().messages).includes("BUILD-LOG-7731"), "mid-task rollover keeps its tail");
+	const multi = SessionManager.create(root, join(root, "sessions-multi"));
+	const oldKept = multi.appendMessage({ role: "user", content: "Fix dark terrain", timestamp: 1 });
+	multi.appendMessage(assistant([{ ...call, id: "call-old" }], "toolUse"));
+	multi.appendMessage({ role: "toolResult", toolCallId: "call-old", toolName: "bash", content: [{ type: "text", text: "OLD-TURN-LOG-9912" }], isError: false, timestamp: 3 });
+	multi.appendMessage(assistant([{ type: "text", text: "Old terrain bug fixed." }], "stop"));
+	multi.appendCustomMessageEntry("image-attachment", "IMAGE-ATTACH-COMPANION-42", false, undefined, "user");
+	multi.appendMessage({ role: "user", content: "Roll over now", timestamp: 5 });
+	multi.appendMessage(assistant([{ type: "toolCall", id: "call-nc", name: "new_context", arguments: {} }], "toolUse"));
+	multi.appendMessage({ role: "toolResult", toolCallId: "call-nc", toolName: "new_context", content: [{ type: "text", text: "CURRENT-TURN-LOG-8841" }], isError: false, timestamp: 7 });
+	multi.appendMessage({ role: "user", content: "Keep checking", steering: true, timestamp: 8 });
+	multi.appendCompaction("rollover", undefined, oldKept, 2000, rollover);
+	const multiWire = JSON.stringify(multi.buildSessionContext().messages);
+	assert.ok(!multiWire.includes("OLD-TURN-LOG-9912") && !multiWire.includes("Old terrain bug fixed."), "mid-turn rollover drops earlier finished turns");
+	assert.ok(multiWire.includes("IMAGE-ATTACH-COMPANION-42") && multiWire.includes("CURRENT-TURN-LOG-8841") && multiWire.includes("Keep checking"), "mid-turn rollover keeps current turn and companions");
+	assert.equal(multiWire.split("Roll over now").length, 2, "current turn request appears once");
 	await sm.close();
 	await busy.sm.close();
+	await multi.close();
 	console.log("PASS context-noise");
 } catch (error) {
 	console.log(`FAIL context-noise: ${error instanceof Error ? error.message : String(error)}`);
