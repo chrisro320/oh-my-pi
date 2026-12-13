@@ -37,7 +37,7 @@ There is no repository-wide build, lint, or typecheck script. `upgrade.sh` perfo
 ## Important Files
 - `patches/upgrade.sh`: one-command upgrade; `patches/apply.sh`: plan controller; `patches/publish-release.py`: release CLI.
 - [PATCHES.md](patches/PATCHES.md): capability ownership and companions. [DEPLOYMENT-RUNBOOK.md](patches/DEPLOYMENT-RUNBOOK.md): upgrade, patch-failure, install, DB backup and rollback procedures.
-- [DECISIONS.md](DECISIONS.md) owns lasting product choices; [.tasks/lessons.md](.tasks/lessons.md) owns recurring pitfalls. Read the applicable source instead of copying either into this guide.
+- [.tasks/lessons.md](.tasks/lessons.md): recurring pitfalls.
 
 ## Runtime/Tooling Preferences
 Use Bun for TypeScript runtime scripts, Python 3 for Python tools, and Bash with Linux utilities. There is no root package manifest or global install step; `upgrade.sh` writes its own runtime `package.json` under `/var/tmp` and installs exact `@oh-my-pi` versions there. Sandboxed runs require `bwrap`; checks and smoke run under `--unshare-net` with private HOME/TMPDIR.
