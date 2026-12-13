@@ -20,16 +20,17 @@ const { createAgentSession, discoverAuthStorage } = await import(`${AG}/src/sdk.
 const { SessionManager } = await import(`${AG}/src/session/session-manager.ts`);
 
 registerMockApi("mcp-mount-notice-check");
-const desk = Array.from({ length: 40 }, (_, i) => ({
-	name: `mcp__desk_top_action_${i}`,
-	label: `desk_top/action_${i}`,
-	description: `Desktop action ${i} summary text.`,
+const make = (server: string, title: string, count: number) => Array.from({ length: count }, (_, i) => ({
+	name: `mcp__${server}_action_${i}`,
+	label: `${server}/action_${i}`,
+	description: `${title} action ${i} summary text.`,
 	parameters: { type: "object", properties: {} },
 	loadMode: "discoverable" as const,
-	mcpServerName: "desk_top",
+	mcpServerName: server,
 	mcpToolName: `action_${i}`,
 	execute: async () => ({ content: [{ type: "text" as const, text: "ok" }], details: {} }),
 }));
+const desk = [...make("desk_top", "Desktop", 40), ...make("pin_pad", "Pin", 3)];
 let session: any;
 const mounter = {
 	name: "mounter",
@@ -67,7 +68,8 @@ try {
 			notices.push(String(all.at(-1)?.content ?? ""));
 		}
 		const [first, off, again, offAgain] = notices;
-		assert.ok(first.includes("Desktop action 7 summary text."), "first mount lists summaries");
+		assert.ok(first.includes("- `mcp__desk_top_action_7`\n") && !first.includes("Desktop action 7 summary"), "large server lists full names only");
+		assert.ok(first.includes("Pin action 1 summary text."), "small server keeps summaries");
 		assert.ok(off.includes("`mcp__desk_top_action_*` (40 tools)") && !off.includes("action_7`"), "full unmount collapses to one line");
 		assert.ok(again.includes("Available again") && again.includes("(40 tools)") && !again.includes("summary text"), "re-mount in the same window omits summaries");
 		assert.equal(offAgain, off, "second unmount stays collapsed");
