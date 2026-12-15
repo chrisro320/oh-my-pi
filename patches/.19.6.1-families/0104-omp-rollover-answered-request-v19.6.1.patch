@@ -40,15 +40,15 @@
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
  import {
-@@ -40,6 +48,7 @@
- import { isIdleCompactionMarkerInfo } from "./compaction/labels";
- import { createCompactionMarker } from "./transcript/idle-compaction-marker";
+@@ -41,6 +49,7 @@
+ import { createCompactionMarker, pairedIdleCompaction } from "./transcript/idle-compaction-marker";
+ import { isEvalStateContext } from "../eval/state";
  import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
 +import { isTerminalTextAssistantAnswer } from "./queued-messages";
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -113,6 +122,141 @@
+@@ -114,6 +123,146 @@
  	return request ? [request, ...kept] : kept;
  }
  
@@ -162,7 +162,12 @@
 +		if (typeof request.content !== "string") {
 +			for (const part of request.content) {
 +				if (part.type === "text") content.push({ type: "text", text: part.text });
-+				else content.push(part.providerFile ? { ...part, providerFile: { ...part.providerFile } } : { ...part });
++				else
++					content.push(
++						part.type === "image" && part.providerFile
++							? { ...part, providerFile: { ...part.providerFile } }
++							: { ...part },
++					);
 +			}
 +		} else if (request.content.length > 0) {
 +			content.push({ type: "text", text: request.content });
@@ -190,7 +195,7 @@
  function hasLegacySnapcompactFrames(archive: snapcompact.Archive): boolean {
  	return archive.frames.some(frame => frame.font === undefined && frame.variant === undefined);
  }
-@@ -895,7 +1039,28 @@
+@@ -910,7 +1059,28 @@
  			}
  			interjections.reverse();
  			const budget = options?.retainedMessageTokenBudget ?? V2_RETAINED_MESSAGE_TOKEN_BUDGET;

@@ -1,6 +1,6 @@
 --- a/src/sdk.ts
 +++ b/src/sdk.ts
-@@ -4872,14 +4872,20 @@
+@@ -4931,14 +4931,20 @@
  						cfgToolsCommandInline.get(settings),
  					)
  				: undefined;
@@ -22,7 +22,7 @@
  			if (projection.mappings.length > 0 || projection.hasOmittedMappings) {
  				appendParts.push(
  					prompt
-@@ -4961,7 +4967,7 @@
+@@ -5020,7 +5026,7 @@
  				excludeAgentsMd,
  				mountedCommands: toolCommands ? toolCommandEntries(toolCommands) : [],
  				toolCommandDocs: toolCommandPromptDocs

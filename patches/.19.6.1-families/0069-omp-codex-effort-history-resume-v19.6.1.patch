@@ -11,7 +11,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -993,6 +995,8 @@
+@@ -1114,6 +1116,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
@@ -22,7 +22,7 @@
       * encrypted reasoning (key rotation, another credential). That retry carried
 --- a/src/providers/openai-codex-responses.ts
 +++ b/src/providers/openai-codex-responses.ts
-@@ -115,6 +115,7 @@
+@@ -119,6 +119,7 @@
  export { setCodexAttestationProvider } from "./openai-codex-attestation";
  export type { CodexAttestationProvider } from "./openai-codex-attestation";
  import {
@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -741,6 +742,7 @@
+@@ -758,6 +759,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,7 +38,7 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1376,12 +1378,14 @@
+@@ -1393,12 +1395,14 @@
  	options: OpenAICodexResponsesOptions | undefined,
  ): Promise<CodexRequestContext> {
  	const promptCacheKey = getOpenAIPromptCacheKey(options);
@@ -55,7 +55,7 @@
  }
  
  /**
-@@ -1408,6 +1412,16 @@
+@@ -1425,6 +1429,16 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
@@ -72,7 +72,7 @@
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1456,41 +1470,67 @@
+@@ -1477,44 +1491,78 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -112,16 +112,30 @@
 -		sessionId,
 -		normalizeOpenAIPromptCacheKey(options?.parentSessionId),
 -		options?.forkEffortControls,
+-		options?.parentProviderSessionState
+-			? peekCodexProviderSessionState(options.parentProviderSessionState)?.effortControls
+-			: providerState.effortControls,
 -	);
 +	if (!sessionId) return;
 +	const providerState = getCodexProviderSessionState(options?.providerSessionState);
 +	const parentSessionId = normalizeOpenAIPromptCacheKey(options?.parentSessionId);
 +	const keyOf = (id: string) => `${model.id}\u0000${id}`;
++	const parentStates = options?.parentProviderSessionState
++		? peekCodexProviderSessionState(options.parentProviderSessionState)?.effortControls
++		: providerState?.effortControls;
 +	const sourceSessionId = parentSessionId !== sessionId ? parentSessionId : undefined;
++	const forkSourceStates = sourceSessionId !== undefined ? parentStates : providerState?.effortControls;
 +	const forkSourceId = sourceSessionId ?? (options?.forkEffortControls ? sessionId : undefined);
-+	const hasForkSource = forkSourceId !== undefined && providerState?.effortControls.has(keyOf(forkSourceId));
++	const hasForkSource = forkSourceId !== undefined && forkSourceStates?.has(keyOf(forkSourceId)) === true;
 +	const state = providerState
-+		? resolveOpenAIEffortControlState(providerState.effortControls, keyOf, sessionId, parentSessionId, options?.forkEffortControls)
++		? resolveOpenAIEffortControlState(
++				providerState.effortControls,
++				keyOf,
++				sessionId,
++				parentSessionId,
++				options?.forkEffortControls,
++				parentStates,
++			)
 +		: createOpenAIEffortControlState<ReasoningConfig["effort"]>(sessionId);
 +	if (!hasForkSource) {
 +		let persisted: OpenAIEffortControlState<ReasoningConfig["effort"]> | undefined;
@@ -155,7 +169,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3179,6 +3219,9 @@
+@@ -3249,6 +3297,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);
@@ -178,7 +192,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1254,6 +1256,8 @@
+@@ -1396,6 +1398,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;

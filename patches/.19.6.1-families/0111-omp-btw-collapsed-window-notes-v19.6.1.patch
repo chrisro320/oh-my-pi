@@ -1,6 +1,6 @@
 --- a/src/modes/controllers/btw-controller.ts
 +++ b/src/modes/controllers/btw-controller.ts
-@@ -29,7 +29,10 @@
+@@ -30,7 +30,10 @@
  import { sanitizeErrorLine } from "../view-model/chrome/error-block";
  import type { AgentViewSession, AgentViewSessionManager } from "../../session/agent-session-handle";
  import type { DroppedPrompt } from "../../session/agent-session-types";
@@ -10,9 +10,9 @@
 +import { isUserRequestEntry } from "../../session/transcript/transcript-entry";
 +import { cfgBtwInject, cfgDisplayCollapseCompacted } from "../settings";
  import type { InteractiveModeContext } from "../types";
+ import { feedback } from "../view-model/chrome/status-notice";
  
- interface BtwRequest extends BtwTurnStart {
-@@ -95,6 +98,51 @@
+@@ -97,6 +100,51 @@
  	return panel.status.peek() === "complete" && visibleAnswer(panel).length > 0;
  }
  
@@ -64,7 +64,7 @@
  export class BtwController {
  	#activeRequest: BtwRequest | undefined;
  	#branchInFlight = false;
-@@ -1005,10 +1053,15 @@
+@@ -1014,10 +1062,15 @@
  
  	#placeNotes(store: BtwHistoryStore): void {
  		const shown = new Set(untrack(this.ctx.shell.transcript.blocks));
@@ -82,7 +82,7 @@
  			onBranch.add(entry.id);
  			if (entry.type !== "message") continue;
  			const block = this.ctx.transcriptBlocks.get(entry.message);
-@@ -1017,17 +1070,28 @@
+@@ -1026,17 +1079,28 @@
  		const notes = new Map<string, BtwNoteView>();
  		const inserts: { before: TranscriptBlock | undefined; at: number; note: BtwNoteView }[] = [];
  		for (const record of this.#historyRecords(store)) {

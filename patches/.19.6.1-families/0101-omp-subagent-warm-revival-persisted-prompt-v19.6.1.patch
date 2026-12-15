@@ -6,10 +6,10 @@
  import { canArmPrewalkHandoff } from "../session/prewalk";
 -import { hasConversationalHistory, SessionManager } from "../session/session-manager";
 +import { extractSessionInit, hasConversationalHistory, SessionManager } from "../session/session-manager";
+ import { EMPTY_SKILL_VISIBILITY, type SkillVisibilitySnapshot } from "../session/session-tools";
  import { remapMovePath } from "../session/move-control";
  import type { SessionStorage } from "../session/session-storage";
- import { truncateTail } from "../tools/streaming-output";
-@@ -5304,6 +5304,9 @@
+@@ -5293,6 +5293,9 @@
  			reopened.setTaskSiblingCandidate(capture.pendingCacheCandidate);
  		}
  		await refreshSubagentIrcRoot(capture.spec.prompt, reopened, capture.sessionFile);
@@ -19,7 +19,7 @@
  		const mcpManager = capture.spec.options.mcpManager;
  		// The revived session reopens its own view from the grants its record kept, so it renders
  		// the tools its earlier requests rendered.
-@@ -5355,6 +5358,7 @@
+@@ -5345,6 +5348,7 @@
  								thinkingLevel: undefined,
  							}
  						: undefined),
@@ -27,10 +27,10 @@
  					oauthAccountPools: Object.hasOwn(agentAccountPools, capture.agentName)
  						? agentAccountPools[capture.agentName]
  						: undefined,
-@@ -5367,6 +5371,8 @@
- 			trackSubagentSettings(revived, capture);
+@@ -5358,6 +5362,8 @@
  			trackSubagentPendingCandidate(revived, capture);
  			trackSubagentIrcRoster(revived, capture.spec.prompt);
+ 			trackSubagentSkillVisibility(revived, capture);
 +			// Pooled yield items are part of the persisted provider tool schema.
 +			if (init?.workPoolYieldItems) await revived.setWorkPoolYieldItems(init.workPoolYieldItems);
  			const withoutParentOwnedTools = (toolNames: string[]): string[] =>

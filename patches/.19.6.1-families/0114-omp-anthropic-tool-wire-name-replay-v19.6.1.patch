@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -984,6 +984,7 @@
+@@ -1105,6 +1105,7 @@
       * JSON function tools.
       */
      customWireName?: string;
@@ -10,7 +10,7 @@
      /** Provider-native metadata required to execute and faithfully replay this call. */
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -2517,13 +2517,20 @@
+@@ -2522,13 +2522,20 @@
  									...blockIndex,
  								});
  							} else if (contentBlock.type === "tool_use") {
@@ -35,7 +35,7 @@
  									arguments: contentBlock.input ?? {},
  									[kStreamingPartialJson]: "",
  									...blockIndex,
-@@ -4813,7 +4820,13 @@
+@@ -4818,7 +4825,13 @@
  					blocks.push({
  						type: "tool_use",
  						id: block.id,
@@ -69,7 +69,7 @@
  			const entryBytes = Buffer.byteLength(entry) + (entries.length > 0 ? 1 : 0);
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -1243,6 +1243,7 @@
+@@ -1385,6 +1385,7 @@
  	 * JSON function tools.
  	 */
  	customWireName?: string;

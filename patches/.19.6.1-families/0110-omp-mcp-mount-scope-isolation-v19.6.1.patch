@@ -1,6 +1,6 @@
 --- a/src/mcp/manager.ts
 +++ b/src/mcp/manager.ts
-@@ -333,19 +333,16 @@
+@@ -336,19 +336,16 @@
  		options?: MCPInputRequestOptions,
  	): Promise<MCPResourceReadResult | undefined>;
  	/** Server-provided instructions by server name. */
@@ -25,7 +25,7 @@
  }
  
  /** Where a server in {@link MCPManagerApi.listServers} comes from. */
-@@ -380,11 +377,12 @@
+@@ -383,11 +380,12 @@
  	replace?: boolean;
  	/** Aborts the connect; nothing stays mounted or leased. */
  	signal?: AbortSignal;
@@ -39,7 +39,7 @@
  }
  
  /** Process-global MCP manager accessors a subagent worker installs in place of its own (empty) slot. */
-@@ -1413,7 +1411,17 @@
+@@ -1427,7 +1425,17 @@
  				if (scopes.delete(scope)) grants.push({ server, tool, entry: id, issuer: this.#owner });
  			}
  		}
@@ -58,7 +58,7 @@
  		return grants;
  	}
  
-@@ -1537,9 +1545,11 @@
+@@ -1551,9 +1559,11 @@
  	}
  
  	getTools(scope: MCPToolScope = OWNER_TOOL_SCOPE): CustomTool<TSchema, MCPToolDetails>[] {
@@ -72,7 +72,7 @@
  			return entry === undefined || entry.scopes.has(scope);
  		});
  	}
-@@ -1777,16 +1787,21 @@
+@@ -1791,16 +1801,21 @@
  			this.#pendingConnections.has(name)
  		);
  	}
@@ -97,7 +97,7 @@
  		const connection = this.#connections.get(name);
  		const detail: MCPServerDetail = {
  			...this.#summarize(name),
-@@ -1824,20 +1839,28 @@
+@@ -1838,20 +1853,28 @@
  		options: MCPMountOptions = {},
  	): Promise<MCPServerSummary> {
  		const { replace = false, signal } = options;
@@ -132,7 +132,7 @@
  		this.#mounts.set(name, mount);
  		let dropping: Promise<void> | undefined;
  		const drop = (): Promise<void> => {
-@@ -1862,21 +1885,29 @@
+@@ -1876,21 +1899,29 @@
  		return this.#summarize(name);
  	}
  
@@ -168,7 +168,7 @@
  		const mount = this.#mounts.get(name);
  		if (mount && !this.#serverConfigs.has(name)) this.#serverConfigs.set(name, mount.config);
  		const connection = await this.reconnectServer(name, { manual: true });
-@@ -1888,9 +1919,33 @@
+@@ -1902,9 +1933,33 @@
  		return this.#summarize(name);
  	}
  
@@ -205,7 +205,7 @@
  			if (!replace) throw new Error(`"${name}" is already mounted; replace it to swap its config`);
  			return;
  		}
-@@ -2689,9 +2744,10 @@
+@@ -2724,9 +2779,10 @@
  	 * shifts with late connects and reconnects; sorting keeps the rendered
  	 * "## MCP Server Instructions" section byte-stable so the provider prompt cache survives.
  	 */
@@ -268,7 +268,7 @@
  			await session.syncMCPTools?.();
 --- a/src/sdk.ts
 +++ b/src/sdk.ts
-@@ -4739,7 +4739,7 @@
+@@ -4797,7 +4797,7 @@
  		let hostMcpServerInstructions: (() => Map<string, string> | undefined) | undefined;
  		/** Live server instructions from the session's own manager and any host source, sorted by server name. */
  		const readMcpServerInstructions = (): Map<string, string> | undefined => {
@@ -277,7 +277,7 @@
  			const hosted = hostMcpServerInstructions?.();
  			if (!hosted || hosted.size === 0) return own;
  			if (!own || own.size === 0) return hosted;
-@@ -6015,7 +6015,7 @@
+@@ -6080,7 +6080,7 @@
  			reconcileBrowserMcpFilter: mcpManager
  				? async enabled => {
  						await mcpManager.reconcileBrowserFilter(enabled);

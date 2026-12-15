@@ -1,28 +1,28 @@
 # omp 補丁台帳（現況）
 
-本文件只描述目前有效的單一計畫：**19.5.1**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
+本文件只描述目前有效的單一計畫：**19.6.1**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.5.1 | `.19.5.1-families/plan.tsv` + `manifest.json` | 42（34 本機＋8 上游採用） | 21 | 21 |
+| 19.6.1 | `.19.6.1-families/plan.tsv` + `manifest.json` | 42（34 本機＋8 上游採用） | 21 | 21 |
 
 ## 1. 指令
 
 | 目的 | 指令 |
 |---|---|
-| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.5.1` |
-| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.5.1 --install` |
-| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.5.1 bash patches/apply.sh --check` |
-| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.5.1 bash patches/apply.sh` / `--revert` |
+| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.6.1` |
+| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.6.1 --install` |
+| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.6.1 bash patches/apply.sh --check` |
+| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.6.1 bash patches/apply.sh` / `--revert` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
 - `OMP_PATCH_VERSION` 未設時，`apply.sh` 以 installed `pi-coding-agent` 的版本精確路由。
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.5.1 能力表（42 項：34 本機＋8 上游採用）
+## 2. 19.6.1 能力表（42 項：34 本機＋8 上游採用）
 
-`family patch` 欄是 `patches/.19.5.1-families/` 下的檔名去掉 `-v19.5.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
+`family patch` 欄是 `patches/.19.6.1-families/` 下的檔名去掉 `-v19.6.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
 | id | 行為 | family patch |
 |---|---|---|
@@ -72,6 +72,8 @@
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
 
 2026-12-12 升級 19.5.1：0109 改由上游 #22441 提供（只差在網址只帶未知參數時上游回原始紀錄、不報錯），補丁檔與 `checks/history-current-query.ts` 移到 `.retired/12-12-19.5.1-upstream-adopted/`，manifest `upstream_adoptions` 記錄其契約。
+
+2026-12-14 升級 19.6.1：21 個補丁全數 port，無退役、無新增上游採用。與上游新功能合併的取捨：0105 的 provider 範圍與上游 `background`（Google AI Ultra 只在回合結束後查額度）並存，RPC 參數順序為 `signal, background, providers`；0069 的歷史思考強度快照改從上游新增的父 session 狀態表判斷 fork 來源；輸入翻譯沿用上游新增的語音附件；0090 保留上游新版、以 `data` 比對防競寫的 identity key 回填（舊版補丁是整段移除）；預設思考強度仍以模型驗證過的預設蓋過繼承的全域 `auto`，但使用者選的 `persistent` 優先。上游移除 `out://` 後，0104 判斷「中途 `write out://` 已回覆」的分支不再觸發。
 
 ## 3. Companions（部署資料，非補丁）
 

@@ -1,6 +1,6 @@
 --- a/src/error/flags.ts
 +++ b/src/error/flags.ts
-@@ -653,6 +653,13 @@
+@@ -654,6 +654,13 @@
  	return TRANSIENT_ENVELOPE_PATTERN.test(text) && TRANSIENT_ENVELOPE_TRUNCATION_PATTERN.test(text);
  }
  
@@ -14,7 +14,7 @@
  function isTransientErrorText(text: string): boolean {
  	return (
  		isUnexpectedSocketCloseMessage(text) ||
-@@ -660,7 +667,8 @@
+@@ -661,7 +668,8 @@
  		PYTHON_HTTP2_STREAM_RESET_PATTERN.test(text) ||
  		PYTHON_HTTP_INCOMPLETE_CHUNK_PATTERN.test(text) ||
  		isStreamEnvelopeTruncationText(text) ||

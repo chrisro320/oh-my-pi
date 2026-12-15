@@ -33,6 +33,7 @@ There is no repository-wide build, lint, or typecheck script. `upgrade.sh` perfo
 - Extensions receive `ExtensionAPI` through an exported factory and register hooks, commands, or tools there. Keep mutable state factory-local; there is no dependency-injection container or shared application store.
 - Async lifecycle work uses `AbortController`/composed signals plus generation checks to reject stale completions. Keep activation/protocol failures explicit; only best-effort diagnostic hooks suppress errors. Error classes are module-specific, not a global hierarchy.
 - Rebase shared-file families in `plan.tsv` order: later hunks depend on earlier output. Use the language-specific version-registry helper instead of another supported-version list.
+- When porting, compare `tsc` errors of the patched runtime against pristine (and the previous version's pair) before accepting: `bun build` does not type-check, and a 19.6.1 merge left an undefined identifier that smoke and every check missed.
 
 ## Important Files
 - `patches/upgrade.sh`: one-command upgrade; `patches/apply.sh`: plan controller; `patches/publish-release.py`: release CLI.

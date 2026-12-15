@@ -238,16 +238,16 @@
  		revision.timestamp,
 --- a/src/session/session-context.ts
 +++ b/src/session/session-context.ts
-@@ -48,7 +48,7 @@
- import { isIdleCompactionMarkerInfo } from "./compaction/labels";
- import { createCompactionMarker } from "./transcript/idle-compaction-marker";
+@@ -49,7 +49,7 @@
+ import { createCompactionMarker, pairedIdleCompaction } from "./transcript/idle-compaction-marker";
+ import { isEvalStateContext } from "../eval/state";
  import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
 -import { isTerminalTextAssistantAnswer } from "./queued-messages";
 +import { isHiddenUserCompanion, isTerminalTextAssistantAnswer } from "./queued-messages";
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -78,6 +78,38 @@
+@@ -79,6 +79,38 @@
  	);
  }
  
@@ -286,7 +286,7 @@
  function isRolloverInterjection(entry: SessionEntry): boolean {
  	if (entry.type === "message" && entry.message.role === "user") {
  		// Parent-agent steers can be standalone assignments, not edits to a human request.
-@@ -943,6 +975,17 @@
+@@ -962,6 +994,17 @@
  					  snapshotIdx < compactionIdx
  					? snapshotIdx + 1
  					: compactionIdx;
@@ -304,7 +304,7 @@
  		let historyRewriteAt: number | undefined;
  		if (anthropicPayload !== undefined) {
  			const firstRetained = path[retainedStart < compactionIdx ? retainedStart : compactionIdx + 1];
-@@ -993,7 +1036,7 @@
+@@ -1013,7 +1056,7 @@
  		// not to the summarized prefix. Rebuild the converter state at the cut
  		// so that the kept answer (including signed thinking) replays unchanged.
  		if (!options?.transcript) {
@@ -313,7 +313,7 @@
  				const entry = path[i];
  				const message =
  					entry.type === "message"
-@@ -1032,10 +1075,10 @@
+@@ -1052,10 +1095,10 @@
  				const entry = path[i];
  				if (!isRolloverRequestEntry(entry)) continue;
  				if (!isRolloverInterjection(entry)) {
@@ -326,7 +326,7 @@
  			}
  			interjections.reverse();
  			const budget = options?.retainedMessageTokenBudget ?? V2_RETAINED_MESSAGE_TOKEN_BUDGET;
-@@ -1057,6 +1100,9 @@
+@@ -1077,6 +1120,9 @@
  				const answered = answeredRolloverGroup(group, reply);
  				if (answered) pushMessage(answered);
  				else for (const pending of group) appendMessage(pending);
@@ -336,7 +336,7 @@
  				group = [];
  				if (next === replay.length) break;
  			}
-@@ -1071,7 +1117,7 @@
+@@ -1091,7 +1137,7 @@
  		if (!remoteReplacementHistory || options?.transcript) {
  			// Emit kept messages (before compaction, starting from firstKeptEntryId).
  			if (retainedStart < compactionIdx) {
@@ -347,13 +347,13 @@
  					// mid-turn. Trim only to a new turn initiated by the user:
 --- a/src/session/session-tools.ts
 +++ b/src/session/session-tools.ts
-@@ -463,8 +463,27 @@
+@@ -483,6 +483,25 @@
  interface ToolCommandMountNoticeDetails {
  	added: string[];
  	removed: string[];
 +	brief?: string[];
- }
- 
++}
++
 +const MOUNT_NOTICE_SUMMARY_LIMIT = 20;
 +
 +function collapseToolNames(names: readonly string[], covered: (prefix: string) => boolean): Array<{ name: string; count?: number }> {
@@ -370,12 +370,10 @@
 +			? [{ name: `${prefix}*`, count: members.length }]
 +			: members.map(name => ({ name }));
 +	});
-+}
-+
+ }
+ 
  /** Prelude names added/removed by one hidden {@link EVAL_PRELUDE_NOTICE_MESSAGE_TYPE} message. */
- interface EvalPreludeNoticeDetails {
- 	added: string[];
-@@ -2469,6 +2488,18 @@
+@@ -2508,6 +2527,18 @@
  		this.#announcedMountsSeeded = false;
  	}
  
@@ -394,7 +392,7 @@
  	/**
  	 * Seed {@link #announcedMounts} from persisted mount notices the first time a
  	 * notice is consumed. On resume the in-memory mount set is rebuilt from
-@@ -2966,12 +2997,29 @@
+@@ -3005,12 +3036,29 @@
  		const summaries = new Map(
  			this.#toolCommands ? toolCommandEntries(this.#toolCommands).map(entry => [entry.name, entry.summary]) : [],
  		);
@@ -427,7 +425,7 @@
  					cfgToolsCommandDocs.get(this.#host.settings),
  					cfgToolsCommandInline.get(this.#host.settings),
  				)
-@@ -2980,8 +3028,8 @@
+@@ -3019,8 +3067,8 @@
  			notice: {
  				role: "custom",
  				customType: TOOL_COMMAND_MOUNT_NOTICE_MESSAGE_TYPE,

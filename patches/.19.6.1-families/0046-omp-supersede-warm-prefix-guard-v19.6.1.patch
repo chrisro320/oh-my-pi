@@ -1,6 +1,6 @@
 --- a/src/session/session-maintenance.ts
 +++ b/src/session/session-maintenance.ts
-@@ -1103,8 +1103,27 @@
+@@ -1125,8 +1125,27 @@
  				// region once the cache is genuinely cold (idle exceeds the 1h TTL).
  				keepBoundaryId,
  				idleFlushMs: PRUNE_IDLE_FLUSH_MS,

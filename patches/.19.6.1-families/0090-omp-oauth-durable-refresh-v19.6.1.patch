@@ -104,7 +104,7 @@
  }
 --- a/pi-ai/dist/types/auth/pool.d.ts
 +++ b/pi-ai/dist/types/auth/pool.d.ts
-@@ -235,8 +235,7 @@
+@@ -239,8 +239,7 @@
      upsert(provider: string, credential: AuthCredential): Promise<AuthCredentialSnapshotEntry[]>;
      /**
       * Find the stored credential id matching a {@link UsageCredential} so the
@@ -504,7 +504,7 @@
  /** Dependencies for usage fetching and cache coordination; supplied by AuthStorage. */
  export interface UsageServiceDeps {
      store: AuthCredentialStore;
-@@ -91,8 +88,6 @@
+@@ -78,8 +75,6 @@
      replaceConfiguredProviders(providers: ReadonlyMap<Provider, UsageProvider>): void;
      /** Remove a runtime usage provider override and restore configured/default resolution. */
      removeProvider(provider: Provider): void;
@@ -829,7 +829,7 @@
  }
 --- a/pi-ai/src/auth/pool.ts
 +++ b/pi-ai/src/auth/pool.ts
-@@ -308,21 +308,13 @@
+@@ -329,21 +329,13 @@
  			grouped.set(record.provider, list);
  		}
  
@@ -855,7 +855,7 @@
  			this.replace(provider, entries, false);
  			removedProviders.delete(provider);
  		}
-@@ -499,7 +491,7 @@
+@@ -520,7 +512,7 @@
  		const target = entries[index];
  		const serialized = serializeCredential(provider, expectedCredential);
  		if (!serialized) return false;
@@ -864,7 +864,7 @@
  		if (!disabled) return false;
  		const updated = entries.filter((_value, idx) => idx !== index);
  		this.replace(provider, updated);
-@@ -883,8 +875,7 @@
+@@ -904,8 +896,7 @@
  
  	/**
  	 * Find the stored credential id matching a {@link UsageCredential} so the
@@ -2232,7 +2232,7 @@
  function storesSerializedCredential(row: CredentialStateRow, serialized: SerializedCredentialRecord): boolean {
  	return (
  		row.data === serialized.data &&
-@@ -550,6 +607,11 @@
+@@ -552,6 +609,11 @@
  	#releaseCredentialRefreshLeaseStmt: Statement;
  	#getCredentialStateStmt: Statement;
  	#holdsCredentialRefreshLeaseStmt: Statement;
@@ -2244,7 +2244,7 @@
  	#credentialBlockReconcileAfter: Map<string, number> = new Map();
  	#insertUsageHistoryStmt: Statement;
  	#lastUsageHistoryStmt: Statement;
-@@ -668,6 +730,32 @@
+@@ -671,6 +733,32 @@
  			this.#holdsCredentialRefreshLeaseStmt = prepare(
  				"SELECT 1 FROM auth_credential_refresh_leases WHERE credential_id = ? AND owner = ? AND expires_at_ms > ?",
  			);
@@ -2277,7 +2277,7 @@
  			this.#insertUsageHistoryStmt = prepare(
  				"INSERT INTO usage_history (recorded_at, provider, account_key, email, account_id, limit_id, label, window_label, used_fraction, status, resets_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
  			);
-@@ -738,7 +826,10 @@
+@@ -746,7 +834,10 @@
  	 * A host without a vault keeps writing plaintext.
  	 */
  	async unlock(options: { encrypt?: CredentialEncryption } = {}): Promise<void> {
@@ -2289,8 +2289,8 @@
  		let encrypt = options.encrypt === true;
  		if (options.encrypt === "auto") {
  			encrypt =
-@@ -753,21 +844,36 @@
- 		if (options.encrypt === false && sealedRows && this.#cipher) this.#unseal(this.#cipher);
+@@ -778,21 +869,36 @@
+ 		this.#sealedIdentityKeysPending = false;
  	}
  
 +	/** One view of the current and staged secret columns for unsealing and key rotation. */
@@ -2331,7 +2331,7 @@
  				}
  				if (this.#hasUserSecretsTable()) {
  					const secretRows = this.#db
-@@ -828,13 +934,14 @@
+@@ -853,13 +959,14 @@
  					const rows = this.#openSealedRows(current, next);
  					for (const row of rows) {
  						const sealed = next.seal(row.plaintext);
@@ -2352,7 +2352,7 @@
  				})
  				.immediate();
  		} catch (error) {
-@@ -857,13 +964,14 @@
+@@ -882,13 +989,14 @@
  	/** Every sealed row, opened. @throws {Error} when a row opens under neither cipher. */
  	#openSealedRows(current: CredentialCipher | undefined, next: CredentialCipher): OpenedSealedRow[] {
  		const opened: OpenedSealedRow[] = [];
@@ -2371,7 +2371,7 @@
  				)
  				.all();
  			for (const row of rows) {
-@@ -875,7 +983,7 @@
+@@ -900,7 +1008,7 @@
  					} catch {}
  				}
  				if (plaintext === undefined) {
@@ -2380,7 +2380,7 @@
  					throw new Error(`${kind} ${row.id} is sealed under a key that is neither the current nor the new one`);
  				}
  				opened.push({ table, id: row.id, plaintext });
-@@ -1143,6 +1251,23 @@
+@@ -1168,6 +1276,23 @@
  			CREATE INDEX IF NOT EXISTS idx_client_usage_series ON client_usage(install_id, provider, model, recorded_at);
  			CREATE INDEX IF NOT EXISTS idx_client_usage_recorded ON client_usage(recorded_at);
  		`);
@@ -2404,49 +2404,7 @@
  		this.#ensureColumn("client_usage", "app", "TEXT NOT NULL DEFAULT ''");
  		this.#ensureColumn("clients", "version", "TEXT");
  
-@@ -1175,7 +1300,6 @@
- 			this.#createAuthCredentialBlockCompatibilityObjects();
- 		}
- 		this.#createAuthChangeTrackingObjects();
--		this.#backfillCredentialIdentityKeys();
- 		// Rewriting an already-current version row is a no-op write transaction
- 		// on every boot; only persist when the recorded version actually changes.
- 		if (recordedVersion !== AUTH_SCHEMA_VERSION && schemaVersion <= AUTH_SCHEMA_VERSION) {
-@@ -1740,33 +1864,6 @@
- 		}
- 	}
- 
--	#backfillCredentialIdentityKeys(): void {
--		const selectRowsStmt = this.#db.prepare(
--			"SELECT id, provider, credential_type, data, salt, disabled_cause, identity_key FROM auth_credentials WHERE credential_type = 'oauth' AND identity_key IS NULL ORDER BY id ASC",
--		);
--		let rows: AuthRow[];
--		try {
--			rows = (selectRowsStmt.all() as AuthRow[]).map(row => this.#reveal(row));
--		} finally {
--			selectRowsStmt.finalize();
--		}
--		if (rows.length === 0) return;
--
--		let updateIdentity: Statement | null = null;
--		try {
--			for (const row of rows) {
--				const identityKey = resolveRowCredentialIdentityKey(row.provider, row);
--				// Rows whose identity cannot be derived stay NULL; writing NULL over
--				// NULL would just burn a write transaction on every boot.
--				if (identityKey === null) continue;
--				updateIdentity ??= this.#db.prepare("UPDATE auth_credentials SET identity_key = ? WHERE id = ?");
--				updateIdentity.run(identityKey, row.id);
--			}
--		} finally {
--			updateIdentity?.finalize();
--		}
--	}
--
- 	// ─── AuthCredentialStore interface ──────────────────────────────────────
- 
- 	listAuthCredentials(provider?: string): StoredAuthCredential[] {
-@@ -2293,6 +2390,165 @@
+@@ -2325,6 +2450,165 @@
  		}
  	}
  
@@ -3004,7 +2962,7 @@
  /** Dependencies for usage fetching and cache coordination; supplied by AuthStorage. */
  export interface UsageServiceDeps {
  	store: AuthCredentialStore;
-@@ -270,33 +249,9 @@
+@@ -257,33 +236,9 @@
  		this.#runtimeUsageProviderOverrides.delete(provider);
  	}
  
@@ -3041,7 +2999,7 @@
  	}
  
  	/**
-@@ -388,51 +343,54 @@
+@@ -375,51 +330,54 @@
  		) {
  			const refreshableCredential = buildRefreshableOauthCredential(request.credential);
  			if (refreshableCredential) {
@@ -3470,7 +3428,7 @@
  import type { ImageGenerationOptions, ImageGenerationRequest, ImageGenerationResult } from "@oh-my-pi/pi-ai/images/types";
  import type { ModelRefreshStrategy } from "@oh-my-pi/pi-catalog/model-manager";
  import type { ModelRegistryMirrorBatch, ModelRegistryMirrorChange, ModelRegistryMirrorInputs, ModelRegistryRefreshOptions, ProviderConfigInput } from "../../config/model-registry.js";
-@@ -149,6 +150,8 @@
+@@ -150,6 +151,8 @@
          signal?: AbortSignal,
          options?: OAuthRefreshByIdOptions
      ], AuthCredentialSnapshotEntry>;
@@ -3481,7 +3439,7 @@
          credentialId: number,
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -11548,12 +11548,36 @@
+@@ -11792,12 +11792,36 @@
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
  			const apiKey = await logger.time("prompt:apiKey", () => this.#modelRegistry.getApiKey(model, this.sessionId));
@@ -3536,7 +3494,7 @@
  	OAuthRefreshByIdOptions,
  	OAuthSignOutOptions,
  	OAuthSignOutResult,
-@@ -211,6 +214,11 @@
+@@ -212,6 +215,11 @@
  		[provider: string, options?: { sessionId?: string; baseUrl?: string; modelId?: string }],
  		ApiKeyResolver
  	>;
@@ -3550,7 +3508,7 @@
  	"oauth.access": RpcMethod<
 --- a/pi-coding-agent/src/thread/services/auth-remote.ts
 +++ b/pi-coding-agent/src/thread/services/auth-remote.ts
-@@ -302,6 +302,8 @@
+@@ -306,6 +306,8 @@
  			policy: "callSync",
  			refresh: "call",
  			signOut: "call",
@@ -3561,7 +3519,7 @@
  	)
 --- a/pi-coding-agent/src/thread/services/auth.ts
 +++ b/pi-coding-agent/src/thread/services/auth.ts
-@@ -245,6 +245,8 @@
+@@ -247,6 +247,8 @@
  		"oauth.identity": (storage, provider, sessionId) => storage.oauth.identity(provider, sessionId),
  		"oauth.policy": (storage, provider, identity) => storage.oauth.policy(provider, identity),
  		"oauth.refresh": (storage, id, signal, options) => storage.oauth.refresh(id, signal, options),
