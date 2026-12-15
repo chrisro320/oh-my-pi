@@ -21,7 +21,7 @@ Use the registered `VERSION`; `upgrade.sh` keeps everything under `/var/tmp/omp-
 | Upgrade end to end, stop before install | `bash patches/upgrade.sh "$VERSION"` |
 | Upgrade and publish | `bash patches/upgrade.sh "$VERSION" --install` |
 | Inspect the plan; no patch application | `OMP_PATCH_VERSION="$VERSION" bash patches/apply.sh --print-plan` |
-| Report the installed tree's chain state | `OMP_PATCH_VERSION="$VERSION" bash patches/apply.sh --check` |
+| Report the installed release's chain state (the repo copy checks the retired global tree) | `OMP_PATCH_VERSION="$VERSION" bash ~/.omp/patches/apply.sh --check` |
 | Run the four smoke checks on a candidate | `python3 patches/smoke/run-sandbox-smoke.py --runtime "$RUNTIME" --ledger patches --out /var/tmp/smoke.json` |
 | Run the patched CLI | `bun "$RUNTIME/node_modules/@oh-my-pi/pi-coding-agent/src/cli.ts" --help` |
 

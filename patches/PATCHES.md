@@ -12,8 +12,8 @@
 |---|---|
 | 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.6.1` |
 | 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.6.1 --install` |
-| 報告已安裝樹的狀態（唯讀） | `OMP_PATCH_VERSION=19.6.1 bash patches/apply.sh --check` |
-| 套用／回退已安裝樹 | `OMP_PATCH_VERSION=19.6.1 bash patches/apply.sh` / `--revert` |
+| 報告已安裝 release 的狀態（唯讀；repo 內的 `apply.sh` 會檢查已退役的 global 樹） | `OMP_PATCH_VERSION=19.6.1 bash ~/.omp/patches/apply.sh --check` |
+| 回滾（僅限第一次啟動前，見 DEPLOYMENT-RUNBOOK §5） | `python3 patches/publish-release.py rollback --release <release 路徑>` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
 - `OMP_PATCH_VERSION` 未設時，`apply.sh` 以 installed `pi-coding-agent` 的版本精確路由。
