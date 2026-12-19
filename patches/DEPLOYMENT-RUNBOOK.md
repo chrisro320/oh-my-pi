@@ -5,8 +5,8 @@
 ## 1. 一支指令升級
 
 ```sh
-bash patches/upgrade.sh 19.6.1             # 驗證到「可安裝」為止
-bash patches/upgrade.sh 19.6.1 --install   # 驗證後 prepare → installed smoke → publish
+bash patches/upgrade.sh 19.8.3             # 驗證到「可安裝」為止
+bash patches/upgrade.sh 19.8.3 --install   # 驗證後 prepare → installed smoke → publish
 ```
 
 `upgrade.sh` 在 `/var/tmp/omp-upgrade-<version>/` 下依序執行，每步印出耗時：

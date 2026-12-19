@@ -1,6 +1,6 @@
 --- a/dist/types/types.d.ts
 +++ b/dist/types/types.d.ts
-@@ -24,8 +24,10 @@
+@@ -23,8 +23,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex.js";
  import type { KiroOptions } from "./providers/kiro/stream.js";
  import type { OllamaChatOptions } from "./providers/ollama.js";
@@ -11,7 +11,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses.js";
  import type { kStreamingPartialJson } from "./utils/block-symbols.js";
  import type { AssistantMessageEventStream } from "./utils/event-stream.js";
-@@ -1114,6 +1116,8 @@
+@@ -1180,6 +1182,8 @@
      provider?: string;
      dt?: boolean;
      items: Array<Record<string, unknown>>;
@@ -22,7 +22,7 @@
       * encrypted reasoning (key rotation, another credential). That retry carried
 --- a/src/providers/openai-codex-responses.ts
 +++ b/src/providers/openai-codex-responses.ts
-@@ -119,6 +119,7 @@
+@@ -120,6 +120,7 @@
  export { setCodexAttestationProvider } from "./openai-codex-attestation";
  export type { CodexAttestationProvider } from "./openai-codex-attestation";
  import {
@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -758,6 +759,7 @@
+@@ -761,6 +762,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,12 +38,13 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1393,12 +1395,14 @@
+@@ -1415,12 +1417,15 @@
+ 	context: Context,
  	options: OpenAICodexResponsesOptions | undefined,
  ): Promise<CodexRequestContext> {
- 	const promptCacheKey = getOpenAIPromptCacheKey(options);
--	const transformedBody = await buildTransformedCodexRequestBody(model, context, options, promptCacheKey);
--	return createCodexRequestContext(model, transformedBody, options, {
+-	const body = await buildCodexRequestBody(model, context, options, getOpenAIPromptCacheKey(options));
+-	return createCodexRequestContext(model, body, options, {
++	const promptCacheKey = getOpenAIPromptCacheKey(options);
 +	const { body, effortControl } = await buildCodexRequestBody(model, context, options, promptCacheKey);
 +	const requestContext = createCodexRequestContext(model, body, options, {
  		isolateCompactionTransport: true,
@@ -55,24 +56,25 @@
  }
  
  /**
-@@ -1425,6 +1429,16 @@
+@@ -1447,7 +1452,7 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
+-	return buildCodexRequestBody(model, context, options, promptCacheKey, inputPrefix);
 +	return (await buildCodexRequestBody(model, context, options, promptCacheKey, inputPrefix)).body;
-+}
-+
-+async function buildCodexRequestBody(
-+	model: Model<"openai-codex-responses">,
-+	context: Context,
-+	options: OpenAICodexResponsesOptions | undefined,
-+	promptCacheKey: string | undefined,
-+	inputPrefix?: InputItem[],
+ }
+ 
+ /**
+@@ -1460,7 +1465,7 @@
+ 	options: OpenAICodexResponsesOptions | undefined,
+ 	promptCacheKey: string | undefined,
+ 	inputPrefix?: InputItem[],
+-): Promise<RequestBody> {
 +): Promise<{ body: RequestBody; effortControl?: OpenAIEffortControlState<ReasoningConfig["effort"]> }> {
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1477,44 +1491,78 @@
+@@ -1513,44 +1518,78 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -169,7 +171,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3249,6 +3297,9 @@
+@@ -3298,6 +3337,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);
@@ -181,7 +183,7 @@
  			output.ttft = completion.firstTokenTime - this.startTime;
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -55,8 +55,10 @@
+@@ -54,8 +54,10 @@
  import type { GoogleVertexOptions } from "./providers/google-vertex";
  import type { KiroOptions } from "./providers/kiro/stream";
  import type { OllamaChatOptions } from "./providers/ollama";
@@ -192,7 +194,7 @@
  import type { OpenAIResponsesOptions } from "./providers/openai-responses";
  import type { kStreamingPartialJson } from "./utils/block-symbols";
  import type { AssistantMessageEventStream } from "./utils/event-stream";
-@@ -1396,6 +1398,8 @@
+@@ -1501,6 +1503,8 @@
  	provider?: string;
  	dt?: boolean;
  	items: Array<Record<string, unknown>>;

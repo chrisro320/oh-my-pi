@@ -6,7 +6,7 @@
 +</system-notice>
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -9,25 +9,33 @@
+@@ -15,25 +15,33 @@
  } from "@oh-my-pi/pi-agent-core/compaction";
  import { V2_RETAINED_MESSAGE_TOKEN_BUDGET } from "@oh-my-pi/pi-agent-core/compaction/compaction-v2-streaming";
  import {
@@ -40,7 +40,7 @@
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
  import {
-@@ -41,6 +49,7 @@
+@@ -47,6 +55,7 @@
  import { createCompactionMarker, pairedIdleCompaction } from "./transcript/idle-compaction-marker";
  import { isEvalStateContext } from "../eval/state";
  import retainedPromptsTemplate from "../prompts/system/retained-prompts.md" with { type: "text" };
@@ -48,7 +48,7 @@
  import {
  	type CompactionEntry,
  	type CustomMessageEntry,
-@@ -114,6 +123,146 @@
+@@ -120,6 +129,146 @@
  	return request ? [request, ...kept] : kept;
  }
  
@@ -195,7 +195,7 @@
  function hasLegacySnapcompactFrames(archive: snapcompact.Archive): boolean {
  	return archive.frames.some(frame => frame.font === undefined && frame.variant === undefined);
  }
-@@ -910,7 +1059,28 @@
+@@ -930,7 +1079,28 @@
  			}
  			interjections.reverse();
  			const budget = options?.retainedMessageTokenBudget ?? V2_RETAINED_MESSAGE_TOKEN_BUDGET;

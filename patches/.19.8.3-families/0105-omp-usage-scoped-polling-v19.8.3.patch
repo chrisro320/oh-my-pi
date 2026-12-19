@@ -26,6 +26,20 @@
      }): Promise<UsageResponse>;
      /** Recorded usage-limit snapshots from the broker host, oldest first. */
      fetchUsageHistory(query?: {
+--- a/pi-ai/dist/types/auth-broker/hybrid-store.d.ts
++++ b/pi-ai/dist/types/auth-broker/hybrid-store.d.ts
+@@ -78,7 +78,10 @@
+         signal?: AbortSignal;
+     }): Promise<boolean>;
+     localUsageProviders(): ReadonlySet<Provider>;
+-    fetchUsageReports(signal?: AbortSignal, provider?: Provider): Promise<UsageReport[] | null>;
++    fetchUsageReports(options?: {
++        signal?: AbortSignal;
++        providers?: readonly Provider[];
++    }): Promise<UsageReport[] | null>;
+     getUsageReport(provider: Provider, credential: OAuthCredential, signal?: AbortSignal): Promise<UsageReport | null>;
+     knownUsageReport(provider: Provider, credential: OAuthCredential): UsageReport | null;
+     ingestUsageReport(provider: Provider, credential: OAuthCredential, report: UsageReport): boolean;
 --- a/pi-ai/dist/types/auth-broker/remote-store.d.ts
 +++ b/pi-ai/dist/types/auth-broker/remote-store.d.ts
 @@ -163,8 +163,15 @@
@@ -68,7 +82,7 @@
       * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/dist/types/auth/types.d.ts
 +++ b/pi-ai/dist/types/auth/types.d.ts
-@@ -1299,11 +1299,22 @@
+@@ -1291,11 +1291,22 @@
  }
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -94,7 +108,7 @@
      }): Promise<UsageReport[] | null>;
 --- a/pi-ai/dist/types/auth/usage-cache.d.ts
 +++ b/pi-ai/dist/types/auth/usage-cache.d.ts
-@@ -50,6 +50,8 @@
+@@ -51,6 +51,8 @@
      cleared?: readonly string[];
      spentAt?: number;
  };
@@ -153,6 +167,25 @@
  			schema: "usageResponseSchema",
  			signal: options.signal,
  			timeoutMs,
+--- a/pi-ai/src/auth-broker/hybrid-store.ts
++++ b/pi-ai/src/auth-broker/hybrid-store.ts
+@@ -349,9 +349,13 @@
+ 		return this.#localProviders;
+ 	}
+ 
+-	async fetchUsageReports(signal?: AbortSignal, provider?: Provider): Promise<UsageReport[] | null> {
+-		if (provider !== undefined && this.#localProviders.has(provider)) return [];
+-		const reports = await this.#broker.fetchUsageReports(signal, provider);
++	async fetchUsageReports(options?: {
++		signal?: AbortSignal;
++		providers?: readonly Provider[];
++	}): Promise<UsageReport[] | null> {
++		const providers = options?.providers?.filter(provider => !this.#localProviders.has(provider));
++		if (providers?.length === 0) return [];
++		const reports = await this.#broker.fetchUsageReports({ signal: options?.signal, providers });
+ 		return reports && reports.filter(report => !this.#localProviders.has(report.provider));
+ 	}
+ 
 --- a/pi-ai/src/auth-broker/remote-store.ts
 +++ b/pi-ai/src/auth-broker/remote-store.ts
 @@ -11,6 +11,7 @@
@@ -177,7 +210,7 @@
  function toCredentialBlockSnapshot(block: StoredCredentialBlock): CredentialBlockSnapshot {
  	return {
  		providerKey: block.providerKey,
-@@ -352,9 +360,9 @@
+@@ -352,11 +360,14 @@
  	#activityWakeup: PromiseWithResolvers<void> | null = null;
  	#cache: Map<string, CacheEntry> = new Map();
  	#cacheCharacters = 0;
@@ -187,10 +220,37 @@
 +	/** `{@link AGGREGATE_USAGE_SCOPE}` is the aggregate scope; provider-scope entries never stand in for it. */
 +	#usageCache = new Map<string, UsageCacheEntry>();
 +	#usageInflight = new Map<string, Promise<UsageReport[] | null>>();
+ 	/** Newest successful `/v1/usage` answer per scope: outlives the TTL and failed fetches; see {@link knownUsageReport}. */
+-	#usageKnown = new Map<Provider | undefined, { reports: UsageReport[]; fetchedAt: number }>();
++	#usageKnown = new Map<
++		string,
++		{ providers: readonly Provider[] | undefined; reports: UsageReport[]; fetchedAt: number }
++	>();
  	#credentialBlockReconcileAfter: Map<string, number> = new Map();
  	/** Exact deleted rows suppressed until their old deadline, including snapshots racing the DELETE acknowledgement. */
  	#deletedCredentialBlocks: Map<string, CredentialBlockSnapshot> = new Map();
-@@ -1359,8 +1367,8 @@
+@@ -1369,12 +1380,14 @@
+ 			this.#usageKnown.clear();
+ 			return;
+ 		}
+-		this.#usageKnown.delete(provider);
+-		const aggregate = this.#usageKnown.get(undefined);
+-		if (aggregate) {
+-			this.#usageKnown.set(undefined, {
+-				...aggregate,
+-				reports: aggregate.reports.filter(report => report.provider !== provider),
++		for (const [scope, known] of this.#usageKnown) {
++			if (known.providers?.every(member => member === provider)) {
++				this.#usageKnown.delete(scope);
++				continue;
++			}
++			this.#usageKnown.set(scope, {
++				...known,
++				reports: known.reports.filter(report => report.provider !== provider),
+ 			});
+ 		}
+ 	}
+@@ -1383,8 +1396,8 @@
  		// Snapshot/block updates invalidate quota evidence, not a failed broker
  		// connection's cooldown. Keep the flight too: its completion will queue
  		// one current-generation successor instead of overlapping broker calls.
@@ -201,7 +261,7 @@
  		}
  		this.#usageCacheEpoch += 1;
  	}
-@@ -1432,13 +1440,27 @@
+@@ -1456,13 +1469,27 @@
  	 * Store-level hook consumed by `AuthStorage.usage.reports()` — proxies
  	 * to the broker's `/v1/usage` endpoint. Shared per-credential caches and
  	 * cooldowns keep separate clients from multiplying provider probes.
@@ -232,7 +292,7 @@
  	}
  
  	/**
-@@ -1455,8 +1477,9 @@
+@@ -1479,8 +1506,9 @@
  		credential: OAuthCredential,
  		signal?: AbortSignal,
  	): Promise<UsageReport | null> {
@@ -240,10 +300,25 @@
  		this.#noteActivity();
 -		const reports = await raceSignal(this.#loadUsageReports(provider), signal, "auth-broker request aborted");
 +		const reports = await raceSignal(this.#loadUsageReports([provider]), signal, "auth-broker request aborted");
- 		const visibleReports = reports ? this.#filterUsageReports(reports) : null;
- 		const matched = visibleReports ? matchUsageReport(visibleReports, provider, credential) : null;
- 		const overlay = this.#getActiveUsageOverlay(provider, credential);
-@@ -1568,20 +1591,22 @@
+ 		return this.#credentialUsage(provider, credential, reports);
+ 	}
+ 
+@@ -1491,9 +1519,11 @@
+ 	 */
+ 	knownUsageReport(provider: Provider, credential: OAuthCredential): UsageReport | null {
+ 		this.#noteActivity();
+-		const scoped = this.#usageKnown.get(provider);
+-		const aggregate = this.#usageKnown.get(undefined);
+-		const newest = scoped && (!aggregate || scoped.fetchedAt >= aggregate.fetchedAt) ? scoped : aggregate;
++		let newest: { reports: UsageReport[]; fetchedAt: number } | undefined;
++		for (const known of this.#usageKnown.values()) {
++			if (known.providers !== undefined && !known.providers.includes(provider)) continue;
++			if (!newest || known.fetchedAt > newest.fetchedAt) newest = known;
++		}
+ 		return this.#credentialUsage(provider, credential, newest?.reports ?? null);
+ 	}
+ 
+@@ -1614,20 +1644,22 @@
  		else this.#brokerUsageAccountCounts.set(provider, count - 1);
  	}
  
@@ -273,7 +348,7 @@
  		// Prefer the newest successful coverage over a failed fetch in another scope.
  		if (
  			aggregate &&
-@@ -1592,34 +1617,35 @@
+@@ -1638,36 +1670,37 @@
  			cached = aggregate;
  		}
  		if (cached) return Promise.resolve(cached.reports);
@@ -295,11 +370,14 @@
  				// Keep it scoped locally; a scoped response is never an aggregate cache.
 -				const reports =
 -					provider === undefined ? body.reports : body.reports.filter(report => report.provider === provider);
--				this.#usageCache.set(provider, { reports, fetchedAt: Date.now() });
 +				const reports = providers
 +					? body.reports.filter(report => providers.includes(report.provider))
 +					: body.reports;
-+				this.#usageCache.set(key, { reports, fetchedAt: Date.now() });
+ 				const fetchedAt = Date.now();
+-				this.#usageCache.set(provider, { reports, fetchedAt });
+-				this.#usageKnown.set(provider, { reports, fetchedAt });
++				this.#usageCache.set(key, { reports, fetchedAt });
++				this.#usageKnown.set(key, { providers, reports, fetchedAt });
  				return reports;
  			})
  			.catch(error => {
@@ -367,7 +445,7 @@
  	 * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/src/auth/types.ts
 +++ b/pi-ai/src/auth/types.ts
-@@ -1407,11 +1407,22 @@
+@@ -1399,11 +1399,22 @@
  
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -393,7 +471,7 @@
  	}): Promise<UsageReport[] | null>;
 --- a/pi-ai/src/auth/usage-cache.ts
 +++ b/pi-ai/src/auth/usage-cache.ts
-@@ -59,6 +59,13 @@
+@@ -60,6 +60,13 @@
   */
  export type SpentReset = { credentialId?: number; cleared?: readonly string[]; spentAt?: number };
  
@@ -406,7 +484,7 @@
 +
  function parseUsageCacheEntry<T>(raw: string): UsageCacheEntry<T> | undefined {
  	try {
- 		const parsed = JSON.parse(raw) as { value?: T; expiresAt?: unknown };
+ 		const parsed = JSON.parse(raw) as { value?: T; expiresAt?: unknown; refreshNotBefore?: unknown };
 --- a/pi-ai/src/auth/usage.ts
 +++ b/pi-ai/src/auth/usage.ts
 @@ -33,6 +33,7 @@
@@ -417,7 +495,7 @@
  	oauthUsageRequest,
  	USAGE_FAILURE_BACKOFF_MS,
  	USAGE_HEADER_INGEST_INTERVAL_MS,
-@@ -1054,8 +1055,14 @@
+@@ -1163,8 +1164,14 @@
  	 * blocks say ({@link blockUsageReports}).
  	 */
  	async reports(options?: UsageReportsOptions): Promise<UsageReport[] | null> {
@@ -434,7 +512,7 @@
  		return derived.length === 0 ? reports : [...(reports ?? []), ...derived];
  	}
  
-@@ -1063,12 +1070,12 @@
+@@ -1172,12 +1179,12 @@
  	 * Block-derived reports for stored providers with no usage provider. A
  	 * provider already in `reports` is skipped: a broker derives its own.
  	 */
@@ -449,7 +527,7 @@
  				continue;
  			const blocks = this.#deps.blocks.usageLimitBlocks(provider);
  			derived.push(...blockUsageReports(provider, this.#deps.pool.entries(provider), blocks, nowMs));
-@@ -1076,7 +1083,8 @@
+@@ -1185,7 +1192,8 @@
  		return derived;
  	}
  
@@ -459,7 +537,7 @@
  		// The broker owns its providers' reports; runtime providers registered
  		// only in this process still need local per-credential probes.
  		const storeOverride = this.#deps.store.fetchUsageReports?.bind(this.#deps.store);
-@@ -1085,22 +1093,21 @@
+@@ -1194,22 +1202,21 @@
  			// dispatch + credential selection) coalesce into one upstream call.
  			// Each caller's `signal` only cancels THAT caller's await; the
  			// shared upstream fetch runs to completion so peers aren't punished.
@@ -487,7 +565,7 @@
  			if (reports) this.#deps.blocks.reconcileReports(reports);
  			// Logins the store lends rather than holds get a local probe beside the broker's reports.
  			const uncovered = this.#uncoveredUsageRequests(options);
-@@ -1121,7 +1128,7 @@
+@@ -1230,7 +1237,7 @@
  			);
  			const localProviders = new Set<Provider>();
  			for (const provider of ownLocal) {
@@ -496,7 +574,7 @@
  				if (!brokerProviders.has(provider)) localProviders.add(provider);
  			}
  			if (localProviders.size === 0) return combined;
-@@ -1132,10 +1139,7 @@
+@@ -1241,10 +1248,7 @@
  			const unprobed = (report: UsageReport) => !probed.has(report.provider);
  			return [...reports.filter(unprobed), ...lent.filter(unprobed), ...localReports];
  		}
@@ -538,7 +616,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { JobWidgetEntry } from "../tools/details/job-widget.js";
-@@ -359,8 +359,8 @@
+@@ -361,8 +361,8 @@
      getAdvisorCost(): number;
      /** Whether advisors bill through a subscription. */
      isAdvisorUsingSubscription(): boolean;
@@ -553,14 +631,14 @@
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
 @@ -14,7 +14,7 @@
   */
- import { type Agent, type AgentMessage, type AgentState, type AgentTool, type AgentToolContext, type AgentToolResult, type ThinkingLevel, type ToolChoiceDirective } from "@oh-my-pi/pi-agent-core";
+ import { type Agent, type AgentMessage, type AgentState, type AgentTool, type AgentToolContext, type AgentToolResult, type ThinkingLevel, type ToolChoiceDirective, type WireTools } from "@oh-my-pi/pi-agent-core";
  import { type CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
--import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, Provider, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
+-import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
++import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, Provider, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
  import { type Effort } from "@oh-my-pi/pi-ai";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
  import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
-@@ -2057,7 +2057,7 @@
+@@ -2158,7 +2158,7 @@
       * a value computed mid-turn cannot persist after the turn ends/aborts.
       */
      get contextUsageRevision(): number;
@@ -580,7 +658,7 @@
  import { type ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { JobWidgetEntry } from "../tools/details/job-widget.js";
-@@ -181,7 +181,7 @@
+@@ -184,7 +184,7 @@
      getGoalModeState(): GoalModeState | undefined;
      getAdvisorCost(): number;
      isAdvisorUsingSubscription(): boolean;
@@ -611,7 +689,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { TodoPhase } from "../tools/details/todo.js";
-@@ -308,7 +308,7 @@
+@@ -326,7 +326,7 @@
          direction?: "forward" | "backward"
      ], RoleModelCycleResult | undefined>;
      applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
@@ -742,7 +820,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
  import type { JobWidgetEntry } from "../tools/details/job-widget";
-@@ -391,8 +391,8 @@
+@@ -393,8 +393,8 @@
  	getAdvisorCost(): number;
  	/** Whether advisors bill through a subscription. */
  	isAdvisorUsingSubscription(): boolean;
@@ -755,15 +833,15 @@
  	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -68,6 +68,7 @@
+@@ -71,6 +71,7 @@
  	MessageAttribution,
  	Model,
  	OAuthAccountIdentity,
 +	Provider,
+ 	ProviderLatch,
  	ProviderResponseMetadata,
  	ProviderSessionState,
- 	ResetCreditAccountStatus,
-@@ -18359,23 +18360,39 @@
+@@ -19142,23 +19143,39 @@
  		return this.#stats.revision;
  	}
  
@@ -814,7 +892,7 @@
  	/** The newest usage snapshot, available without a network call. */
  	get cachedUsageReports(): UsageReport[] | undefined {
  		return this.#usageReports;
-@@ -18936,14 +18953,17 @@
+@@ -19718,14 +19735,17 @@
  	 * Claude finds its candidates in the usage reports' reset inventory first, so a
  	 * sweep with nothing to salvage lists no Claude account.
  	 */
@@ -835,7 +913,7 @@
  		if (!codexEnabled && !claudeEnabled) return;
  		if (coordinator.sweepInFlight || coordinator.inFlightByAccount.size > 0) return;
  		const now = Date.now();
-@@ -18951,7 +18971,9 @@
+@@ -19733,7 +19753,9 @@
  		coordinator.sweepInFlight = true;
  		coordinator.lastSweepAt = now;
  		coordinator.sweepPromise = (async () => {
@@ -846,7 +924,7 @@
  				try {
  					const statuses = await this.listResetCredits(AbortSignal.timeout(10_000), "openai-codex");
  					const effectiveReports = overlayLiveResetCredits(reports, statuses);
-@@ -18994,6 +19016,19 @@
+@@ -19776,6 +19798,19 @@
  			});
  	}
  
@@ -877,7 +955,7 @@
  import { AUTO_THINKING } from "../thinking/levels";
  import { type ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
-@@ -709,8 +709,8 @@
+@@ -724,8 +724,8 @@
  		return this.#view.advisorUsingSubscription;
  	}
  
@@ -929,7 +1007,7 @@
  		const baseUrl = resolver(provider);
  		if (baseUrl !== undefined) table[provider] = baseUrl;
  	}
-@@ -428,8 +430,10 @@
+@@ -429,8 +431,10 @@
  		return this.#remote.call("usage.reports", {
  			provider: options?.provider,
  			background: options?.background,
@@ -963,7 +1041,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
  import type { TodoPhase } from "../tools/details/todo";
-@@ -390,7 +390,10 @@
+@@ -463,7 +463,10 @@
  		RoleModelCycleResult | undefined
  	>;
  	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
@@ -977,7 +1055,7 @@
  	enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
 --- a/pi-coding-agent/src/thread/session-publisher.ts
 +++ b/pi-coding-agent/src/thread/session-publisher.ts
-@@ -736,8 +736,8 @@
+@@ -811,8 +811,8 @@
  			publisher,
  			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }),
  		),

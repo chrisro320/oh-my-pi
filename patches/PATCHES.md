@@ -1,18 +1,18 @@
 # omp 補丁台帳（現況）
 
-本文件只描述目前有效的單一計畫：**19.6.1**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
+本文件只描述目前有效的單一計畫：**19.8.3**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.6.1 | `.19.6.1-families/plan.tsv` + `manifest.json` | 42（34 本機＋8 上游採用） | 21 | 21 |
+| 19.8.3 | `.19.8.3-families/plan.tsv` + `manifest.json` | 41（33 本機＋8 上游採用） | 20 | 20 |
 
 ## 1. 指令
 
 | 目的 | 指令 |
 |---|---|
-| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.6.1` |
-| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.6.1 --install` |
-| 報告已安裝 release 的狀態（唯讀；repo 內的 `apply.sh` 會檢查已退役的 global 樹） | `OMP_PATCH_VERSION=19.6.1 bash ~/.omp/patches/apply.sh --check` |
+| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.8.3` |
+| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.8.3 --install` |
+| 報告已安裝 release 的狀態（唯讀；repo 內的 `apply.sh` 會檢查已退役的 global 樹） | `OMP_PATCH_VERSION=19.8.3 bash ~/.omp/patches/apply.sh --check` |
 | 回滾（僅限第一次啟動前，見 DEPLOYMENT-RUNBOOK §5） | `python3 patches/publish-release.py rollback --release <release 路徑>` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
@@ -20,9 +20,9 @@
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.6.1 能力表（42 項：34 本機＋8 上游採用）
+## 2. 19.8.3 能力表（41 項：33 本機＋8 上游採用）
 
-`family patch` 欄是 `patches/.19.6.1-families/` 下的檔名去掉 `-v19.6.1.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
+`family patch` 欄是 `patches/.19.8.3-families/` 下的檔名去掉 `-v19.8.3.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
 | id | 行為 | family patch |
 |---|---|---|
@@ -61,12 +61,11 @@
 | 0105 | 狀態列額度：只查目前 provider；Anthropic 只在自己的回合查、至少隔 60 秒，其他回合只讀快取 | `0105-omp-usage-scoped-polling` |
 | 0106 | `context_notes` 存檔前記下的最後一筆紀錄仍在目前分支、其後沒有 compaction／reset boundary 就放行，不再因同批 `write` 之後自己的 `tool_execution_start` 紀錄誤報「session branch changed」；換分支、換 session、session 關閉仍拒存 | `0106-omp-context-notes-same-branch-save` |
 | 0107 | `eval` 工具描述的 `Session tool names:` 只列頂層工具，排除已掛進 `Tool Commands` 的按需工具（含按需 MCP），`eval` 橋接仍保留其呼叫能力 | `0107-omp-eval-omit-mounted-tool-names` |
-| 0108 | 被 `## MCP Tool Commands` 上限截斷省略的掛載 MCP 工具不再溢流倒灌進 `# Tool Commands` 的 `## More commands (help on demand)`，同時維持 `bash` 派發與執行能力 | `0108-omp-mcp-tool-command-overflow-bound` |
 | 0109 | `history://current/full` 與裸 `history://current` 附帶 `?turns=`／`?budget=`／`?detail=` 時走逐輪精簡視圖（依 reader 決定是否含思考）；無查詢字串維持未壓縮原始紀錄。19.5.1 起由上游 #22441 提供 | `—` |
 | 0110 | 以 `o2ctl mcp mount` 臨時掛載的 MCP 改為依呼叫端 `MCPToolScope` 隔離：主對話掛載後不再自動繼承進子代理（工具、伺服器說明、`list/status` 皆隔離）；子代理顯式掛載僅對自身生效、互不污染且隨 scope 關閉自動回收，常駐設定 MCP 維持原繼承行為 | `0110-omp-mcp-mount-scope-isolation` |
 | 0111 | Tern 啟用 `display.collapseCompacted`（預設）時，`/btw` 對話氣泡只掛載目前可見視窗範圍內的項目（依最新 compaction 的 `firstKeptEntryId`/turn-start 裁剪起點或 `reset_boundary`），被壓縮／換窗或 `/clear` 清掉的舊 `/btw` 不再掛在全新視窗頂端，並清除其殘留焦點；仍保留於 `/btw` 歷史面板，關閉摺疊設定時亦完整恢復顯示 | `0111-omp-btw-collapsed-window-notes` |
 | 0112 | `context_notes` 預設依 ID 合併，`open` 可更新 `progress`、`blockers`、`next_actions`；`completed` 自動歸檔，換窗保留來源和決策鏈，歸檔時捨棄的 `next_actions` 會在回執列出。重用歸檔 ID 會拒存；`{"id":…,"drop":true}` 只能刪已歸檔、已取代或已撤銷的紀錄；區塊外文字送了就取代、沒送就保留；`correct` 明確更正、`replace` 整份取代（也能修復壞掉的已存版本）、`reset` 清空。接近 16 KiB 只縮短歸檔摘要並回報 ID，仍超限就保留原版並列出可刪 ID。附 `dist/types` 宣告，讓 Notes 面板等 extension 能對 `prepareContextNotes` 做型別檢查 | `0112-omp-context-notes-merge` |
-| 0113 | 降低上下文噪音：筆記注入（換窗開頭、續接）只帶 `open`／`active`／`current` 紀錄並註明省略的已結案筆數，不帶參數的 `context_notes` 仍回整本；視窗內存檔只送變動紀錄（已結案只列 ID）；超過 16 KiB 時先縮短歸檔摘要，再依結案先後移出最舊的已結案紀錄（本次存檔觸及者與有效紀錄不移），仍超限才拒存。notes-backed rollover 若發生在最後一則文字回答之後，只保留請求與該回答，不重播已結束回合的工具操作與截圖，回答已在 0104 合成訊息中完整出現就不再重複；回合中換窗（含 `new_context` 與自動 mid-turn）將保留尾巴收緊至當前發起提問（含緊鄰附件伴隨提示），不再把更早的已結案回合帶進新視窗，單一超大進行中回合仍照原規則截尾並補回發起提問。MCP 掛載通知中，伺服器掛上的工具總數超過 20 個時，新工具（含分批晚到的）只列完整名稱、不附說明（說明用 `<tool-name> --help` 查），小型伺服器照舊附說明；卸載通知在同前綴工具全數卸載時收成一行 `前綴*（N tools）`；同一視窗內重新掛上已列過說明的工具只列「Available again」與數量，不重附說明與 inline help | `0113-omp-context-noise` |
+| 0113 | 降低上下文噪音：筆記注入（換窗開頭、續接）只帶 `open`／`active`／`current` 紀錄並註明省略的已結案筆數，不帶參數的 `context_notes` 仍回整本；視窗內存檔只送變動紀錄（已結案只列 ID）；超過 16 KiB 時先縮短歸檔摘要，再依結案先後移出最舊的已結案紀錄（本次存檔觸及者與有效紀錄不移），仍超限才拒存。notes-backed rollover 若發生在最後一則文字回答之後，只保留請求與該回答，不重播已結束回合的工具操作與截圖，回答已在 0104 合成訊息中完整出現就不再重複；回合中換窗（含 `new_context` 與自動 mid-turn）將保留尾巴收緊至當前發起提問（含緊鄰附件伴隨提示），不再把更早的已結案回合帶進新視窗，單一超大進行中回合仍照原規則截尾並補回發起提問。MCP 掛載通知中，同一視窗內重新掛上已列過說明的工具只在「Available again」列名稱，不重附說明與 inline help（大型 MCP 伺服器由上游 `mcp.namespaceThreshold` 收成單一 `mcp-<server>` 指令，19.8.3 起不再另行壓縮） | `0113-omp-context-noise` |
 | 0114 | Anthropic OAuth／前綴編碼模式接收未帶 `_` 的 `tool_use`（如直呼未宣告的 MCP Tool Command）時保留原始 `wireName`；重放歷史、thread 重建與 `x-claude-code-sandy-plover` 皆原樣送出，不再偷偷補 `_` 破壞 `thinking.block_binding` 前綴與 prompt cache | `0114-omp-anthropic-tool-wire-name-replay` |
 
 2026-11-13 本人退役 0080（Kitty 圖片快取）、0081（狀態列 usage 格式）、0092（快取預熱閒置預算）、0099（固定重試間隔）、0103（advisor「Done」可見）；補丁檔移到 `.retired/11-13-18.20.0-small-patches/`。同日 0026／0030／0031／0037 併入 0105（狀態列只查當前 provider＋回合邊界刷新）；以身份鍵失效的快取與 canonical baseURL key 兩部分一併退役。
@@ -74,6 +73,8 @@
 2026-12-12 升級 19.5.1：0109 改由上游 #22441 提供（只差在網址只帶未知參數時上游回原始紀錄、不報錯），補丁檔與 `checks/history-current-query.ts` 移到 `.retired/12-12-19.5.1-upstream-adopted/`，manifest `upstream_adoptions` 記錄其契約。
 
 2026-12-14 升級 19.6.1：21 個補丁全數 port，無退役、無新增上游採用。與上游新功能合併的取捨：0105 的 provider 範圍與上游 `background`（Google AI Ultra 只在回合結束後查額度）並存，RPC 參數順序為 `signal, background, providers`；0069 的歷史思考強度快照改從上游新增的父 session 狀態表判斷 fork 來源；輸入翻譯沿用上游新增的語音附件；0090 保留上游新版、以 `data` 比對防競寫的 identity key 回填（舊版補丁是整段移除）；預設思考強度仍以模型驗證過的預設蓋過繼承的全域 `auto`，但使用者選的 `persistent` 優先。上游移除 `out://` 後，0104 判斷「中途 `write out://` 已回覆」的分支不再觸發。
+
+2026-12-19 升級 19.8.3（跳過 19.7.x／19.8.0–19.8.2）：20 個補丁 port：14 個在零 fuzz 下套不上，其中 10 個以 19.6.1 原版三方合併解衝突，全部重生後零 fuzz 套用。0108 退役：上游 `mcp.namespaceThreshold`（預設 12）把大型 MCP 伺服器收成單一 `mcp-<server>` 指令，system prompt 與掛載通知都只剩一行；多個小型伺服器合計超過上限時仍會倒灌到 `More commands`，此為上游刻意保留的行為。補丁檔與 `checks/mcp-tool-command-overflow.ts` 移到 `.retired/12-19-19.8.3-mcp-namespaces/`。0113 移除大型伺服器只列名稱與整批卸載收成一行的通知壓縮，保留重新掛載去重。與上游新功能合併的取捨：`family-persistent-prefix-resume` 中以 `advertised_session_agents` 紀錄還原 task／eval 描述的部分改由上游的 committed head（resume 原樣沿用已送出的 system prompt 與工具定義）取代，不再保留；0105 的 provider 集合範圍併入上游新增的 `knownUsageReport` 最後成功值，並補上 hybrid broker store 的新呼叫簽名（19.6.1 版遺漏，broker 模式會退回查全部 provider）；0074 維持固定 2,000px 圖片上限，不採用上游跨過 20 張後才黏住的上限（後者仍會在第 21 張時重編碼一次舊圖）；0094 把上游新增的「最新回合思考被判定修改」丟棄也寫入 resume 紀錄；0090 隨上游移除 Factory Droid 刪掉對應改動，store 的 `refreshOAuthCredential` 回傳型別回到 `OAuthCredentials`（19.6.1 版的型別不一致，執行行為不變）。
 
 ## 3. Companions（部署資料，非補丁）
 

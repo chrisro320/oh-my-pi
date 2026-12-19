@@ -9,7 +9,7 @@
  import { EMPTY_SKILL_VISIBILITY, type SkillVisibilitySnapshot } from "../session/session-tools";
  import { remapMovePath } from "../session/move-control";
  import type { SessionStorage } from "../session/session-storage";
-@@ -5293,6 +5293,9 @@
+@@ -5301,6 +5301,9 @@
  			reopened.setTaskSiblingCandidate(capture.pendingCacheCandidate);
  		}
  		await refreshSubagentIrcRoot(capture.spec.prompt, reopened, capture.sessionFile);
@@ -19,7 +19,7 @@
  		const mcpManager = capture.spec.options.mcpManager;
  		// The revived session reopens its own view from the grants its record kept, so it renders
  		// the tools its earlier requests rendered.
-@@ -5345,6 +5348,7 @@
+@@ -5353,6 +5356,7 @@
  								thinkingLevel: undefined,
  							}
  						: undefined),
@@ -27,7 +27,7 @@
  					oauthAccountPools: Object.hasOwn(agentAccountPools, capture.agentName)
  						? agentAccountPools[capture.agentName]
  						: undefined,
-@@ -5358,6 +5362,8 @@
+@@ -5366,6 +5370,8 @@
  			trackSubagentPendingCandidate(revived, capture);
  			trackSubagentIrcRoster(revived, capture.spec.prompt);
  			trackSubagentSkillVisibility(revived, capture);

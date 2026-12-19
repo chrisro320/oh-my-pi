@@ -64,35 +64,36 @@
   */
  function createResizeLimiter(limit: number): ResizeLimiter {
  	let active = 0;
-@@ -219,9 +210,8 @@
+@@ -228,10 +219,8 @@
  }
  
  /**
 - * Clamp every image a Claude reader would receive to the host's contract.
 - * Limits the model's policy leaves unset fall back to the canonical Anthropic
-- * API. Returns `context` itself when nothing needed resizing.
+- * API. `stickyManyImageCap` keeps the many-image cap after the request falls
+- * back under the threshold, so images already sent capped never grow back.
 + * Clamp every image a Claude reader would receive to the stable dimension and
 + * host payload limits. Returns `context` itself when nothing needed resizing.
   */
  export async function prepareAnthropicImageContext(
  	context: Context,
-@@ -230,13 +220,9 @@
- 	if (!model.input.includes("image")) return context;
+@@ -242,13 +231,9 @@
+ 	if (!model.input.includes("image")) return unchanged;
  	const imageCount = countAnthropicImageBlocks(context.messages);
- 	if (imageCount === 0) return context;
+ 	if (imageCount === 0) return unchanged;
 -	// Many images share one request size budget, so they get the tighter cap.
 -	// A smaller set only has to clear the host's per-image limit.
+-	const manyImageCap = stickyManyImageCap || imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD;
 +	// A count-dependent output cap would re-encode cached images at 20 -> 21.
  	const hostMaxDimension = model.compat.maxImageDimension ?? ANTHROPIC_MAX_IMAGE_DIMENSION;
--	const maxDimension =
--		imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD
--			? Math.min(ANTHROPIC_MANY_IMAGE_MAX_DIMENSION, hostMaxDimension)
--			: hostMaxDimension;
+-	const maxDimension = manyImageCap
+-		? Math.min(ANTHROPIC_MANY_IMAGE_MAX_DIMENSION, hostMaxDimension)
+-		: hostMaxDimension;
 +	const maxDimension = Math.min(ANTHROPIC_CACHE_STABLE_MAX_DIMENSION, hostMaxDimension);
  	const maxPayloadBytes = model.compat.maxImagePayloadBytes ?? ANTHROPIC_MAX_IMAGE_PAYLOAD_BYTES;
  	const caps: AnthropicImageCaps = {
  		maxDimension,
-@@ -245,7 +231,9 @@
+@@ -257,7 +242,9 @@
  
  	let changed = false;
  	const state = { resized: 0 };
@@ -103,9 +104,23 @@
  	const messages = await Promise.all(
  		context.messages.map(async message => {
  			const next = await resizeAnthropicImageMessage(message, state, limit, caps);
+@@ -265,11 +252,11 @@
+ 			return next;
+ 		}),
+ 	);
+-	if (!changed) return { context, manyImageCap, tightCapResized: false };
++	if (!changed) return unchanged;
+ 	logger.debug("anthropic: resized oversized images", {
+ 		imageCount,
+ 		resized: state.resized,
+ 		maxDimension,
+ 	});
+-	return { context: { ...context, messages }, manyImageCap, tightCapResized: maxDimension < hostMaxDimension };
++	return { ...unchanged, context: { ...context, messages } };
+ }
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -2873,7 +2873,7 @@
+@@ -2932,7 +2932,7 @@
  								error: streamFailureMessage,
  							},
  						);
@@ -114,7 +129,7 @@
  						continue;
  					}
  					if (slowMode && beforeContent && !activeAbortTracker.wasCallerAbort()) {
-@@ -2920,7 +2920,7 @@
+@@ -2979,7 +2979,7 @@
  							...routeLog,
  							error: streamFailureMessage,
  						});
@@ -123,7 +138,7 @@
  						continue;
  					}
  					// Undocumented thread rejections arrive as plain 400s; resend once without the thread.
-@@ -3429,6 +3429,23 @@
+@@ -3502,6 +3502,23 @@
  	thinking.budget_tokens = output.budgetTokens;
  }
  
@@ -147,7 +162,7 @@
  /** Put a breakpoint on `message`'s last cacheable block (not reasoning, fallback or tool controls). */
  function applyCacheControlToMessage(message: MessageParam, cacheControl: AnthropicCacheControl): boolean {
  	if (typeof message.content === "string") {
-@@ -3439,15 +3456,7 @@
+@@ -3512,15 +3529,7 @@
  	if (!Array.isArray(blocks)) return false;
  	for (let index = blocks.length - 1; index >= 0; index--) {
  		const block = blocks[index];
@@ -164,7 +179,7 @@
  		if ("cache_control" in block && block.cache_control != null) return false;
  		blocks[index] = { ...block, cache_control: { ...cacheControl } };
  		return true;
-@@ -3455,22 +3464,13 @@
+@@ -3528,22 +3537,13 @@
  	return false;
  }
  
@@ -189,7 +204,7 @@
   */
  function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?: AnthropicCacheControl): void {
  	if (!cacheControl) return;
-@@ -3494,19 +3494,39 @@
+@@ -3567,19 +3567,39 @@
  		params.messages[trailingIndex - 1]?.role === "assistant";
  	const messageEnd = hasTrailingAssistantPad ? trailingIndex - 1 : trailingIndex;
  
@@ -232,7 +247,7 @@
  		if (isConversationalUser(message)) stableUserTurns++;
  	}
  	const stableMessageEnd = markIndex === -1 ? messageEnd : markIndex - 1;
-@@ -3518,6 +3538,7 @@
+@@ -3591,6 +3611,7 @@
  			appliedCount++;
  		}
  	};
@@ -240,7 +255,7 @@
  	if (trailingCandidates.length > 0) decorate(trailingCandidates[0]);
  	// Checkpoints are generated newest-first on demand; re-decorating a message is a no-op.
  	if (stableUserTurns >= ANTHROPIC_DECIMATION_INTERVAL) {
-@@ -3533,7 +3554,6 @@
+@@ -3606,7 +3627,6 @@
  			decorate(index);
  		}
  	}

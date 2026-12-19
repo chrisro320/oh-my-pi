@@ -926,7 +926,7 @@
  import type { InputItem as CodexInputItem } from "@oh-my-pi/pi-ai/providers/openai-codex/request-transformer";
  import type { OpenAIResponsesOptions } from "@oh-my-pi/pi-ai/providers/openai-responses";
  import { joinTextContent } from "@oh-my-pi/pi-ai/utils/text-content";
-@@ -53,6 +59,7 @@
+@@ -54,6 +60,7 @@
  	getPreservedAnthropicCompactionData,
  	requestAnthropicNativeCompaction,
  	shouldUseAnthropicNativeCompaction,
@@ -934,7 +934,7 @@
  	withAnthropicCompactionPreserveData,
  } from "./anthropic";
  import {
-@@ -61,6 +68,7 @@
+@@ -62,6 +69,7 @@
  	compactionUsesResponsesLite,
  	compactionV2Api,
  	getCompactionV2PreserveData,
@@ -942,7 +942,7 @@
  	type ResponsesCompactionUsage,
  	remoteCompactionPolicyModel,
  	requestCompactionV2Streaming,
-@@ -68,6 +76,7 @@
+@@ -69,6 +77,7 @@
  	storeCompactionV2PreserveData,
  	V2_RETAINED_MESSAGE_TOKEN_BUDGET,
  } from "./compaction-v2-streaming";
@@ -950,7 +950,7 @@
  import type { CompactionEntry, SessionEntry } from "./entries";
  import { NativeCompactionError } from "./errors";
  import {
-@@ -92,7 +101,9 @@
+@@ -93,7 +102,9 @@
  import compactionShortSummaryPrompt from "./prompts/compaction-short-summary.md" with { type: "text" };
  import compactionSummaryPrompt from "./prompts/compaction-summary.md" with { type: "text" };
  import compactionTurnPrefixPrompt from "./prompts/compaction-turn-prefix.md" with { type: "text" };
@@ -960,7 +960,7 @@
  import handoffDocumentPrompt from "./prompts/handoff-document.md" with { type: "text" };
  import snapcompactArchiveContextPrompt from "./prompts/snapcompact-archive-context.md" with { type: "text" };
  
-@@ -113,6 +124,16 @@
+@@ -114,6 +125,16 @@
  export interface CompactionDetails {
  	readFiles: string[];
  	modifiedFiles: string[];
@@ -977,7 +977,7 @@
  }
  
  /**
-@@ -640,6 +661,7 @@
+@@ -644,6 +665,7 @@
  const SUMMARIZATION_PROMPT = prompt.render(compactionSummaryPrompt);
  
  const UPDATE_SUMMARIZATION_PROMPT = prompt.render(compactionUpdateSummaryPrompt);
@@ -985,7 +985,7 @@
  
  const SHORT_SUMMARY_PROMPT = prompt.render(compactionShortSummaryPrompt);
  
-@@ -700,12 +722,25 @@
+@@ -704,12 +726,25 @@
  	const message = response.errorMessage ?? "";
  	return /\btool_choice\b/i.test(message) && /\bauto\b/i.test(message) && /\bsupported\b/i.test(message);
  }
@@ -1011,7 +1011,7 @@
  	promptOverride?: string;
  	extraContext?: string[];
  	/** Additional summary context fetched only when a compaction request consumes it. */
-@@ -738,6 +773,43 @@
+@@ -742,6 +777,43 @@
  	 * widen it.
  	 */
  	isUserAuthored?: (message: AgentMessage) => boolean;
@@ -1055,7 +1055,7 @@
  	/**
  	 * Optional telemetry handle. When provided, every LLM call emitted during
  	 * compaction is wrapped in an OTEL chat span tagged with
-@@ -782,6 +854,8 @@
+@@ -786,6 +858,8 @@
  	remotePromptCacheKey?: string;
  	/** Mutable provider state used to keep Codex compaction on the live session identity. */
  	providerSessionState?: Map<string, ProviderSessionState>;
@@ -1064,7 +1064,7 @@
  	/** Whether Codex remote compaction should prefer the provider WebSocket transport. */
  	preferWebsockets?: boolean;
  	/**
-@@ -969,12 +1043,84 @@
+@@ -973,12 +1047,84 @@
  ): Promise<string> {
  	const maxTokens = regularSummaryMaxTokens(model, reserveTokens, options?.summaryMaxTokens);
  
@@ -1152,7 +1152,7 @@
  	let carriedSummary = previousSummary;
  	let start = 0;
  	const catalogBudget = summaryInputBudgetTokens(model, maxTokens);
-@@ -983,16 +1129,16 @@
+@@ -987,16 +1133,16 @@
  	function nextWindow(budgetTokens: number) {
  		// Most histories fit without a per-message sizing pass.
  		if (start === 0 && inputBudget === catalogBudget) {
@@ -1173,7 +1173,7 @@
  				"strict",
  			));
  			if (end > start && tokens + count > budgetTokens) break;
-@@ -1002,13 +1148,15 @@
+@@ -1006,13 +1152,15 @@
  		// Separators can make the packed conversation larger than the sum of
  		// its parts. Split at a message boundary rather than discard its tail.
  		for (;;) {
@@ -1190,7 +1190,7 @@
  		// Cancellation ends the fold: no window starts on an aborted signal.
  		if (signal?.aborted) throw new AIError.AbortError("Summarization aborted", { cause: signal.reason });
  		// The previous call's actual output is input to this one. Pack only
-@@ -1017,15 +1165,27 @@
+@@ -1021,15 +1169,27 @@
  		const carriedTokens = escapedSummary ? tokenizer.countTokens(escapedSummary, "strict") : 0;
  		const budgetTokens = Math.max(1, inputBudget - carriedTokens);
  		const { text, budget, end } = nextWindow(budgetTokens);
@@ -1220,7 +1220,7 @@
  				escapedSummary,
  				model,
  				maxTokens,
-@@ -1033,6 +1193,12 @@
+@@ -1037,6 +1197,12 @@
  				signal,
  				customInstructions,
  				options,
@@ -1233,7 +1233,7 @@
  			);
  		} catch (error) {
  			// The catalog window can overstate what the provider actually accepts:
-@@ -1040,6 +1206,15 @@
+@@ -1044,6 +1210,15 @@
  			// credentials (see `anthropic.ts` — the 1M beta is never advertised).
  			// Halve and re-plan rather than failing the whole compaction on a
  			// window size only the provider can tell us is wrong.
@@ -1249,7 +1249,7 @@
  			// Halve what was actually SENT, not the budget it was planned against:
  			// the rejection proves the plan was fiction, so converging on the real
  			// cap must not spend a call per level of an imaginary ladder. The cheap
-@@ -1047,17 +1222,12 @@
+@@ -1051,17 +1226,12 @@
  			// one tokenization is nothing against the provider round trip already lost.
  			const sentTokens = budget.exact ? budget.tokens : tokenizer.countTokens(text, "strict");
  			const sent = Math.min(budgetTokens, sentTokens);
@@ -1269,7 +1269,7 @@
  	return carriedSummary ?? "";
  }
  
-@@ -1085,27 +1255,29 @@
+@@ -1089,27 +1259,29 @@
  	return remote.summary;
  }
  
@@ -1305,7 +1305,7 @@
  			initiatorOverride: options?.initiatorOverride,
  			metadata: options?.metadata,
  			fetch: options?.fetch,
-@@ -1123,19 +1295,78 @@
+@@ -1127,19 +1299,78 @@
  	);
  }
  
@@ -1394,7 +1394,7 @@
  	if (options?.promptOverride) {
  		basePrompt = options.promptOverride;
  	}
-@@ -1143,31 +1374,139 @@
+@@ -1147,31 +1378,139 @@
  		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
  	}
  
@@ -1548,7 +1548,7 @@
  		throw new AIError.AbortError("Summarization aborted", { cause: signal?.reason });
  	}
  	if (response.stopReason === "error") {
-@@ -1177,7 +1516,22 @@
+@@ -1181,7 +1520,22 @@
  		throw new Error(incompleteOutputError("Summarization failed"));
  	}
  
@@ -1572,7 +1572,7 @@
  }
  
  // ============================================================================
-@@ -1355,20 +1709,16 @@
+@@ -1359,20 +1713,16 @@
  	options?: SummaryOptions,
  ): Promise<string | undefined> {
  	const maxTokens = Math.min(512, Math.floor(0.2 * reserveTokens));
@@ -1601,7 +1601,7 @@
  	let outcome: ShortSummaryOutcome;
  	try {
  		if (options?.remoteEndpoint) {
-@@ -1402,6 +1752,7 @@
+@@ -1406,6 +1756,7 @@
  					sessionId: options?.sessionId,
  					promptCacheKey: options?.promptCacheKey,
  					providerSessionState: options?.providerSessionState,
@@ -1609,7 +1609,7 @@
  					codexCompaction: localCodexCompaction(options),
  				},
  				{
-@@ -1472,8 +1823,12 @@
+@@ -1476,8 +1827,12 @@
  	firstKeptEntryId: string;
  	/** Messages that will be summarized and discarded */
  	messagesToSummarize: AgentMessage[];
@@ -1622,7 +1622,7 @@
  	/** Messages kept in full after compaction (recent history) */
  	recentMessages: AgentMessage[];
  	/** Entry IDs parallel to recentMessages, for an Anthropic-safe keep-tail boundary. */
-@@ -1711,6 +2066,15 @@
+@@ -1715,6 +2070,15 @@
  	const firstKeptEntryId = firstKeptEntry.id;
  
  	const historyEnd = cutPoint.isSplitTurn ? cutPoint.turnStartIndex : cutPoint.firstKeptEntryIndex;
@@ -1638,7 +1638,7 @@
  
  	const messagesToSummarize = compactionMessages.slice(0, historyEnd);
  	const turnPrefixMessages = cutPoint.isSplitTurn
-@@ -1740,7 +2104,9 @@
+@@ -1744,7 +2108,9 @@
  	return {
  		firstKeptEntryId,
  		messagesToSummarize,
@@ -1648,7 +1648,7 @@
  		recentMessages,
  		recentEntryIds,
  		lastSummarizedEntryId: compactionEntries[cutPoint.firstKeptEntryIndex - 1]?.id,
-@@ -1759,6 +2125,7 @@
+@@ -1763,6 +2129,7 @@
  // ============================================================================
  
  const TURN_PREFIX_SUMMARIZATION_PROMPT = prompt.render(compactionTurnPrefixPrompt);
@@ -1656,7 +1656,7 @@
  function isCodexResponsesModel(model: Model): model is Model<"openai-codex-responses"> {
  	return model.api === "openai-codex-responses";
  }
-@@ -1887,6 +2254,9 @@
+@@ -1891,6 +2258,9 @@
   *
   * @param preparation - Pre-calculated preparation from prepareCompaction()
   * @param customInstructions - Optional custom focus for the summary
@@ -1666,7 +1666,7 @@
   */
  export async function compact(
  	preparation: CompactionPreparation,
-@@ -1912,18 +2282,32 @@
+@@ -1916,18 +2286,32 @@
  	} = preparation;
  
  	const reserveTokens = settings.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
@@ -1700,7 +1700,7 @@
  		telemetry: options?.telemetry,
  		// Honor /model thinking selection on every fan-out summarizer.
  		// Without this propagation, generateSummary / generateTurnPrefixSummary
-@@ -1941,6 +2325,7 @@
+@@ -1945,6 +2329,7 @@
  				? options.remotePromptCacheKey
  				: options?.promptCacheKey,
  		providerSessionState: options?.providerSessionState,
@@ -1708,7 +1708,7 @@
  		preferWebsockets: options?.preferWebsockets,
  		textVerbosity: options?.textVerbosity,
  		codexAccessPrograms: options?.codexAccessPrograms,
-@@ -1954,6 +2339,16 @@
+@@ -1958,6 +2343,16 @@
  		// The caller's opt-out must reach every summarization oneshot, otherwise
  		// an outer retry loop multiplies with the inner one (see SummaryOptions).
  		oneshotRetry: options?.oneshotRetry,
@@ -1725,7 +1725,7 @@
  	};
  	let extraContextLoaded = false;
  	const ensureExtraContext = async (): Promise<void> => {
-@@ -2086,6 +2481,7 @@
+@@ -2090,6 +2485,7 @@
  		} catch (err) {
  			if (
  				signal?.aborted ||
@@ -1733,7 +1733,7 @@
  				!canCompactBeforeTail ||
  				!AIError.is(AIError.classify(err), AIError.Flag.ContextOverflow)
  			) {
-@@ -2117,7 +2513,8 @@
+@@ -2121,7 +2517,8 @@
  		// too, so pick the user's own messages before serialization erases that,
  		// then serialize each one exactly as the request does.
  		const isUserAuthored = summaryOptions.isUserAuthored ?? ((message: AgentMessage) => message.role === "user");
@@ -1743,7 +1743,7 @@
  		const buildV2Input = async (includeTail: boolean): Promise<RemoteCompactionV2Input> => {
  			const live = await buildLiveRemoteContext(includeTail, previousReplacementHistory);
  			const isCodex = isCodexResponsesModel(model);
-@@ -2147,7 +2544,7 @@
+@@ -2151,7 +2548,7 @@
  					...(includeTail ? remoteMessages : remotePrefixMessages),
  				]);
  			const systemPrompt = live?.systemPrompt ?? remoteSystemPrompt;
@@ -1752,7 +1752,7 @@
  			const hasHistory = messages.length > 0 || (historyBase?.length ?? 0) > 0;
  			const userMessages = convertToLlm(
  				[...messagesToSummarize, ...turnPrefixMessages, ...(includeTail ? recentMessages : [])].filter(
-@@ -2237,29 +2634,56 @@
+@@ -2241,29 +2638,56 @@
  			const request = codexShaped
  				? buildCompactionV2RequestFromBody(model, turnBody, requestOptions)
  				: buildCompactionV2Request(model, turnBody, requestOptions);
@@ -1830,7 +1830,7 @@
  			const startedAt = Date.now();
  			const remote = await withAuth(
  				apiKey,
-@@ -2270,14 +2694,27 @@
+@@ -2274,14 +2698,27 @@
  						preferWebsockets: summaryOptions.preferWebsockets,
  						codexAccessPrograms: summaryOptions.codexAccessPrograms,
  						codexCompaction: summaryOptions.codexCompaction,
@@ -1858,7 +1858,7 @@
  			const whole = await buildV2Input(true);
  			if (whole.hasHistory) {
  				await sendRemoteCompaction(
-@@ -2289,6 +2726,7 @@
+@@ -2293,6 +2730,7 @@
  						return true;
  					},
  				);
@@ -1866,7 +1866,7 @@
  				usedRemoteCompaction = true;
  			}
  		} catch (err) {
-@@ -2296,6 +2734,27 @@
+@@ -2300,6 +2738,27 @@
  			// swallowing it here would downgrade Esc into "fall back to local
  			// summarization" and keep compaction running on an aborted signal.
  			if (signal?.aborted) throw err;
@@ -1894,7 +1894,7 @@
  			// The V2 stream retries transient failures itself (`V2_COMPACTION_MAX_RETRIES`).
  			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
  				error: err,
-@@ -2345,6 +2804,7 @@
+@@ -2349,6 +2808,7 @@
  					}),
  				{ signal },
  			);
@@ -1902,7 +1902,7 @@
  			reportRemoteUsage(usage, startedAt);
  			preserveData = withOpenAiRemoteCompactionPreserveData(preserveData, remote);
  		};
-@@ -2368,6 +2828,10 @@
+@@ -2372,6 +2832,10 @@
  		try {
  			const whole = await buildV1Input(true);
  			if (whole.history.length > 0) {
@@ -1913,7 +1913,7 @@
  				await sendRemoteCompaction(
  					() => sendV1(whole.history, whole.instructions, !canCompactBeforeTail),
  					async () => {
-@@ -2377,6 +2841,7 @@
+@@ -2381,6 +2845,7 @@
  						return true;
  					},
  				);
@@ -1921,7 +1921,7 @@
  				usedRemoteCompaction = true;
  			}
  		} catch (err) {
-@@ -2384,6 +2849,13 @@
+@@ -2388,6 +2853,13 @@
  			// swallowing it here would downgrade Esc into "fall back to local
  			// summarization" and keep compaction running on an aborted signal.
  			if (signal?.aborted) throw err;
@@ -1935,7 +1935,7 @@
  			// V1 `/responses/compact` is a single fetch with no retry of its own.
  			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
  				error: err,
-@@ -2397,8 +2869,8 @@
+@@ -2401,8 +2873,8 @@
  		}
  	}
  
@@ -1946,7 +1946,7 @@
  	let nativeSummary: string | undefined;
  	let nativeSignature: string | undefined;
  	let nativeFirstKeptEntryId = firstKeptEntryId;
-@@ -2474,28 +2946,95 @@
+@@ -2478,28 +2950,95 @@
  			if (carried.length > 0) nativeRetainedFiles = carried;
  		}
  		await ensureExtraContext();
@@ -2057,7 +2057,7 @@
  					maxTokens: Math.min(Math.floor(0.8 * reserveTokens), MAX_SUMMARY_TOKENS),
  					reasoning: nativeCompactionEffort(model, summaryOptions),
  				},
-@@ -2509,11 +3048,19 @@
+@@ -2513,11 +3052,19 @@
  					providerSessionState: summaryOptions.providerSessionState,
  					forceReasoningOff: summaryOptions.forceReasoningOff,
  					omitDemotedReasoning: summaryOptions.omitDemotedReasoning,
@@ -2077,7 +2077,7 @@
  			nativeSummary = remote.content;
  			nativeSignature = remote.signature;
  			nativeToolChanges = remote.toolChanges;
-@@ -2524,6 +3071,13 @@
+@@ -2528,6 +3075,13 @@
  			// swallowing it here would downgrade Esc into "fall back to local
  			// summarization" and keep compaction running on an aborted signal.
  			if (signal?.aborted) throw err;
@@ -2091,7 +2091,7 @@
  			// The Anthropic Messages provider loop retries pre-response transport
  			// failures itself; other hosts declaring the protocol are not assumed to.
  			nativeCompactionFailure = selectNativeCompactionFailure(nativeCompactionFailure, {
-@@ -2560,39 +3114,59 @@
+@@ -2564,39 +3118,59 @@
  		const inputTokens = getCompactionV2PreserveData(preserveData)?.usedTokens ?? 0;
  		summary = formatRemoteCompactionSummary(inputTokens);
  	} else if (isSplitTurn && turnPrefixMessages.length > 0) {
@@ -2176,7 +2176,7 @@
  			model,
  			reserveTokens,
  			apiKey,
-@@ -2654,7 +3228,11 @@
+@@ -2658,7 +3232,11 @@
  		...(shortSummary !== undefined ? { shortSummary } : {}),
  		firstKeptEntryId: nativeSummary !== undefined ? nativeFirstKeptEntryId : firstKeptEntryId,
  		tokensBefore,
@@ -2189,7 +2189,7 @@
  		preserveData: finalPreserveData,
  		...(remoteReplayThroughEntryId ? { providerReplayThroughEntryId: remoteReplayThroughEntryId } : {}),
  	};
-@@ -2674,20 +3252,60 @@
+@@ -2678,20 +3256,60 @@
  	const maxTokens = Math.min(Math.floor(0.5 * reserveTokens), MAX_SUMMARY_TOKENS); // Smaller budget for turn prefix
  
  	const llmMessages = (options?.convertToLlm ?? defaultConvertToLlm)(messages);
@@ -2431,7 +2431,7 @@
  declare function convertMessages(model: Model<"openai-codex-responses">, context: Context): ResponseInput;
  /** @internal Exported for tests. */
  export { convertMessages as convertCodexResponsesMessages };
-@@ -294,3 +330,31 @@
+@@ -302,3 +338,31 @@
  }
  export declare function isRetryableCodexFailureEvent(rawEvent: Record<string, unknown>): boolean;
  export declare function createCodexProviderStreamError(rawEvent: Record<string, unknown>): CodexProviderStreamError;
@@ -2465,7 +2465,7 @@
 +export declare function isCodexStalePreviousResponseError(error: unknown): boolean;
 --- a/pi-ai/dist/types/providers/responses-websocket-connection.d.ts
 +++ b/pi-ai/dist/types/providers/responses-websocket-connection.d.ts
-@@ -25,6 +25,18 @@
+@@ -39,6 +39,18 @@
      consume(frame: Record<string, unknown>): boolean | Error;
      closed(error: Error): void;
  }
@@ -2484,10 +2484,10 @@
  export interface ResponsesWebSocketConnectionOptions {
      url: string;
      headers: Record<string, string>;
-@@ -39,6 +51,8 @@
-     inspectUpgradeResponse?: boolean;
-     onHandshakeHeaders?: (headers: Headers) => void;
-     controlFrames?: ResponsesWebSocketControlFrames;
+@@ -60,6 +72,8 @@
+      * observers nor written to request-debug logs, and each counts as progress.
+      */
+     codec?: ResponsesWebSocketFrameCodec;
 +    /** Fired exactly once, when the connection retires for any reason. */
 +    onRetired?: (departure: ResponsesWebSocketDeparture) => void;
  }
@@ -2495,7 +2495,7 @@
  /** One physical socket, one reader, and no generation replay or provider policy. */
 --- a/pi-ai/src/providers/openai-codex-responses.ts
 +++ b/pi-ai/src/providers/openai-codex-responses.ts
-@@ -192,6 +192,7 @@
+@@ -193,6 +193,7 @@
  import {
  	isResponsesWebSocketProgressEvent,
  	ResponsesWebSocketConnection,
@@ -2503,7 +2503,7 @@
  	ResponsesWebSocketTransportError,
  } from "./responses-websocket-connection";
  import { normalizeToolCallId, redactSensitiveInObject, transformMessages } from "./transform-messages";
-@@ -211,6 +212,8 @@
+@@ -212,6 +213,8 @@
  	codexMode?: boolean;
  	toolChoice?: ToolChoice;
  	preferWebsockets?: boolean;
@@ -2512,7 +2512,7 @@
  	serviceTier?: ServiceTier;
  	/**
  	 * Responses Lite transport opt-in. Defaults to full Responses unless
-@@ -250,6 +253,21 @@
+@@ -251,6 +254,21 @@
  /** Transport controls for a provider-native Codex V2 compaction stream. */
  export interface OpenAICodexCompactionStreamOptions extends OpenAICodexResponsesOptions {
  	apiKey: string;
@@ -2534,7 +2534,7 @@
  }
  
  /** Inputs for synthesizing Codex request identity outside the normal stream path. */
-@@ -450,7 +468,6 @@
+@@ -453,7 +471,6 @@
   */
  export type CodexWebSocketSessionState = {
  	sessionId: string;
@@ -2542,7 +2542,7 @@
  	lastRequest?: RequestBody;
  	/** Last completed response; an in-progress response cannot replace the retry baseline. */
  	lastResponseId?: string;
-@@ -470,6 +487,22 @@
+@@ -473,6 +490,22 @@
  	fallbackCount: number;
  	lastFallbackAt?: number;
  	prewarmed: boolean;
@@ -2565,7 +2565,7 @@
  	stats: OpenAICodexWebSocketDebugStats;
  };
  
-@@ -1344,7 +1377,6 @@
+@@ -1367,7 +1400,6 @@
  			? getCodexWebSocketSessionState(sessionKey, transportSessionId, isolatedTransportState)
  			: sharedWebsocketState;
  	if (isolatedTransportState && websocketState && sharedWebsocketState) {
@@ -2573,7 +2573,7 @@
  		websocketState.modelsEtag = sharedWebsocketState.modelsEtag;
  	}
  	const metadataSessionId = transportSessionId ?? crypto.randomUUID();
-@@ -1576,6 +1608,16 @@
+@@ -1603,6 +1635,16 @@
  	transport: CodexTransport;
  }> {
  	const { transformedBody, websocketState } = requestContext;
@@ -2590,7 +2590,7 @@
  	if (websocketState && shouldUseCodexWebSocket(model, websocketState, options?.preferWebsockets)) {
  		const websocketRetryBudget = CODEX_WEBSOCKET_RETRY_BUDGET;
  		let websocketRetries = 0;
-@@ -1591,14 +1633,36 @@
+@@ -1618,14 +1660,36 @@
  				);
  			} catch (error) {
  				if (!(error instanceof CodexWebSocketTransportError)) throw error;
@@ -2631,7 +2631,7 @@
  				recordCodexWebSocketFailure(websocketState, activateFallback);
  				CODEX_DEBUG &&
  					logger.debug("[codex] codex websocket fallback", {
-@@ -1615,12 +1679,22 @@
+@@ -1642,12 +1706,22 @@
  					});
  					continue;
  				}
@@ -2654,7 +2654,7 @@
  	try {
  		return await openCodexSseTransport(model, requestContext, requestSetup, options, websocketState, transformedBody);
  	} catch (error) {
-@@ -1638,8 +1712,8 @@
+@@ -1667,8 +1741,8 @@
  }
  
  /**
@@ -2665,7 +2665,7 @@
   */
  export async function openCodexCompactionEventStream(
  	model: Model<"openai-codex-responses">,
-@@ -1653,23 +1727,77 @@
+@@ -1682,23 +1756,77 @@
  		requestBodyForState: RequestBody;
  		transport: CodexTransport;
  	};
@@ -2705,6 +2705,8 @@
  		requestSetup.requestAbortController.abort();
 +		restoreOpenStageMetadata();
  		throw error;
+-	}
+-
 +	} finally {
 +		// Publish only diagnostics this open actually recorded: lastTurn is
 +		// reassigned per record, so an unchanged reference means the attempt
@@ -2713,8 +2715,8 @@
 +		if (options.requestDiagnostics && recorded !== diagBeforeOpen) {
 +			options.requestDiagnostics.current = recorded;
 +		}
- 	}
- 
++	}
++
 +	// Hand the collector a way to commit this attempt's effects after it validates
 +	// the summary. Deferred rather than applied here because the terminal-event
 +	// and compaction-item checks run after this generator drains. The append
@@ -2747,7 +2749,7 @@
  }
  
  async function* streamCodexCompactionEvents(
-@@ -1682,27 +1810,77 @@
+@@ -1711,27 +1839,77 @@
  		requestBodyForState: RequestBody;
  		transport: CodexTransport;
  	},
@@ -2833,7 +2835,7 @@
  				completed = true;
  				return;
  			}
-@@ -1718,54 +1896,42 @@
+@@ -1747,54 +1925,42 @@
  			) {
  				const replay = await openCodexSseTransport(model, requestContext, requestSetup, options, websocketState);
  				if (websocketState) websocketState.lastTransport = replay.transport;
@@ -2904,7 +2906,7 @@
  async function openCodexWebSocketTransport(
  	model: Model<"openai-codex-responses">,
  	options: OpenAICodexResponsesOptions | undefined,
-@@ -1779,8 +1945,22 @@
+@@ -1808,8 +1974,22 @@
  	transport: CodexTransport;
  }> {
  	const onSseEvent = codexRawEventObserver(options, model);
@@ -2929,7 +2931,7 @@
  	const websocketHeaders = createCodexHeaders(
  		requestContext.requestHeaders,
  		requestContext.accountId,
-@@ -1807,6 +1987,24 @@
+@@ -1836,6 +2016,24 @@
  	const onOwned = () => {
  		if (websocketState.acceptedSteering === steered) websocketState.acceptedSteering = undefined;
  	};
@@ -2954,7 +2956,7 @@
  	let websocketConnection = await getOrCreateCodexWebSocketConnection(
  		websocketState,
  		requestContext.turnState,
-@@ -1817,9 +2015,85 @@
+@@ -1846,9 +2044,85 @@
  	);
  	let releaseReservation = websocketConnection.reserveForRequest();
  	try {
@@ -3043,7 +3045,7 @@
  			canAppendBeforeRequest = false;
  			chainedBody = requestContext.transformedBody;
  		}
-@@ -1913,6 +2187,55 @@
+@@ -1942,6 +2216,55 @@
  				? requestContext.transformedBody.input
  				: [...chainCarriedInput, ...(websocketRequest.input ?? [])];
  		}
@@ -3099,7 +3101,7 @@
  		recordCodexTurnRequestDiagnostics(websocketState, websocketRequest, "websocket", canAppendBeforeRequest);
  		const requestBodyForState = cloneJsonTree(requestContext.transformedBody);
  		// `onPayload` may rewrite the outgoing frame (e.g. drop `stream_options` or
-@@ -2008,6 +2331,12 @@
+@@ -2037,6 +2360,12 @@
  	requestBodyForState: RequestBody;
  	transport: CodexTransport;
  }> {
@@ -3112,7 +3114,7 @@
  	const open = async (wireBody: RequestBody) => {
  		// Keep the 400 dump honest: record the body actually sent on the wire.
  		requestContext.rawRequestDump.body = wireBody;
-@@ -2042,6 +2371,9 @@
+@@ -2071,6 +2400,9 @@
  	if (replacementWireBody !== undefined) {
  		wireBody = replacementWireBody as RequestBody;
  	}
@@ -3122,7 +3124,7 @@
  	recordCodexTurnRequestDiagnostics(state, wireBody, "sse", canAppendBeforeRequest);
  	// SSE turns never chain, so later reads need only the per-turn knobs (summary
  	// delivery, service tier); copying the whole transcript would be wasted work.
-@@ -2090,7 +2422,64 @@
+@@ -2119,7 +2451,64 @@
  	slow_down: true,
  };
  
@@ -3188,7 +3190,7 @@
  	if (isOpenAIResponsesStalePreviousResponseError(error)) return true;
  	// Some Codex proxies report their own code for an expired response anchor.
  	return error instanceof Error && "code" in error && error.code === "codex_previous_response_stale";
-@@ -2756,6 +3145,12 @@
+@@ -2791,6 +3180,12 @@
  					state.lastResponseId = responseId;
  					state.lastResponseItems = replayableResponseItems;
  					state.canAppend = rawEvent.type === "response.done" || rawEvent.type === "response.completed" || steered;
@@ -3201,7 +3203,7 @@
  				} else {
  					// No response id, or replay sanitization dropped an item the server
  					// still holds. Sanitization is 1:1-or-fewer, so either case makes the
-@@ -3246,6 +3641,8 @@
+@@ -3286,6 +3681,8 @@
  
  	async #reopenWebSocketStream(state: CodexWebSocketSessionState): Promise<void> {
  		try {
@@ -3210,7 +3212,7 @@
  			const next = await openCodexWebSocketTransport(
  				this.model,
  				this.options,
-@@ -3540,7 +3937,6 @@
+@@ -3581,7 +3978,6 @@
  	if (existing) return existing;
  	const created: CodexWebSocketSessionState = {
  		sessionId,
@@ -3218,7 +3220,7 @@
  		canAppend: false,
  		fallbackCount: 0,
  		prewarmed: false,
-@@ -3556,17 +3952,13 @@
+@@ -3597,17 +3993,13 @@
  
  function recordCodexWebSocketFailure(state: CodexWebSocketSessionState, activateFallback: boolean): void {
  	resetCodexWebSocketAppendState(state);
@@ -3238,7 +3240,7 @@
  		state.fallbackCount += 1;
  	}
  }
-@@ -3589,10 +3981,9 @@
+@@ -3630,10 +4022,9 @@
  	state: CodexWebSocketSessionState | undefined,
  	preferWebsockets?: boolean,
  ): boolean {
@@ -3251,7 +3253,7 @@
  	// Env val > Preference
  	const envVal = getOpenAICodexWebSocketEnvValue();
  	if (envVal !== undefined) return envVal;
-@@ -3842,6 +4233,31 @@
+@@ -3883,6 +4274,31 @@
  	service_tier: true,
  };
  
@@ -3283,7 +3285,7 @@
  /**
   * Shape the next websocket turn's request body: when the session's strict
   * history prefix is intact and request options other than the per-turn
-@@ -3854,14 +4270,109 @@
+@@ -3895,14 +4311,109 @@
   * Entering or leaving `ultrafast` still breaks the chain: that tier is a
   * separate serving path, and codex-rs sends a full `response.create` across
   * such a switch rather than a `previous_response_id` delta.
@@ -3394,7 +3396,7 @@
  	const appendInput = chainable
  		? buildResponsesDeltaInput(
  				state.lastRequest,
-@@ -3914,11 +4425,25 @@
+@@ -3955,11 +4466,25 @@
  interface CodexWebSocketConnectionOptions {
  	captureResponseHeaders?: boolean;
  	onHandshakeHeaders?: (headers: Headers) => void;
@@ -3420,7 +3422,7 @@
  	#channel: ResponsesWebSocketConnection;
  	#headers: Record<string, string>;
  	#pendingRequests = 0;
-@@ -3943,6 +4468,7 @@
+@@ -3984,6 +4509,7 @@
  			},
  			inspectUpgradeResponse: options.captureResponseHeaders,
  			onHandshakeHeaders: options.onHandshakeHeaders,
@@ -3428,7 +3430,7 @@
  			controlFrames: {
  				consume: frame => {
  					if (typeof frame.type === "string" && frame.type.startsWith("response.steer.")) {
-@@ -4227,6 +4753,24 @@
+@@ -4268,6 +4794,24 @@
  	resetCodexWebSocketAppendState(state);
  	logger.time("codexWs:newSocket");
  	state.connection = new CodexWebSocketConnection(url, headerRecord, {
@@ -3453,7 +3455,7 @@
  		onHandshakeHeaders: handshakeHeaders => {
  			updateCodexSessionMetadataFromHeaders(turnState, state, handshakeHeaders);
  		},
-@@ -4772,6 +5316,24 @@
+@@ -4813,6 +5357,24 @@
  	return payloads;
  }
  
@@ -3491,7 +3493,7 @@
  		canAppend: state?.canAppend ?? false,
 --- a/pi-ai/src/providers/responses-websocket-connection.ts
 +++ b/pi-ai/src/providers/responses-websocket-connection.ts
-@@ -53,6 +53,19 @@
+@@ -69,6 +69,19 @@
  	closed(error: Error): void;
  }
  
@@ -3511,16 +3513,16 @@
  export interface ResponsesWebSocketConnectionOptions {
  	url: string;
  	headers: Record<string, string>;
-@@ -64,6 +77,8 @@
- 	inspectUpgradeResponse?: boolean;
- 	onHandshakeHeaders?: (headers: Headers) => void;
- 	controlFrames?: ResponsesWebSocketControlFrames;
+@@ -87,6 +100,8 @@
+ 	 * observers nor written to request-debug logs, and each counts as progress.
+ 	 */
+ 	codec?: ResponsesWebSocketFrameCodec;
 +	/** Fired exactly once, when the connection retires for any reason. */
 +	onRetired?: (departure: ResponsesWebSocketDeparture) => void;
  }
  
  interface UpgradeInspectableWebSocket extends Bun.WebSocket {
-@@ -311,6 +326,7 @@
+@@ -338,6 +353,7 @@
  						{ cause: event },
  					),
  					"closed",
@@ -3528,7 +3530,7 @@
  				);
  			};
  			socket.onmessage = event => this.#handleMessage(event.data);
-@@ -528,7 +544,7 @@
+@@ -580,7 +596,7 @@
  		}
  	}
  
@@ -3537,7 +3539,7 @@
  		if (this.#closedError) return;
  		this.#closedError = error;
  		const socket = this.#socket;
-@@ -539,6 +555,7 @@
+@@ -591,6 +607,7 @@
  		this.#stopHeartbeat();
  		this.#push(error);
  		this.#options.controlFrames?.closed(error);
@@ -3547,7 +3549,7 @@
  		socket.onmessage = null;
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
-@@ -1023,6 +1023,8 @@
+@@ -1115,6 +1115,8 @@
       * interrupted-thinking quotes convert only for an eligible reader.
       */
      convertMessagesToLlm(messages: AgentMessage[], signal?: AbortSignal, model?: Model<import("@oh-my-pi/pi-ai").Api> | undefined): Promise<Message[]>;
@@ -3623,7 +3625,7 @@
  Keep the notebook a compact, current index: task state, decisions, changed files, evidence, blockers, and next steps, one line per item without copied logs or file bodies. Replace stale entries rather than appending, so the notebook stays well under its 16 KiB bound.
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -538,6 +538,7 @@
+@@ -557,6 +557,7 @@
  	USER_INTERRUPT_LABEL,
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
@@ -3631,7 +3633,7 @@
  import { ModelControls, type ModelControlsHost } from "./model-controls";
  import {
  	isPrewalkPlanNudge,
-@@ -1049,6 +1050,7 @@
+@@ -1093,6 +1094,7 @@
  
  type ScheduledAgentContinueRequest = {
  	schedulerToken: number;
@@ -3639,7 +3641,7 @@
  	options: ScheduledAgentContinueOptions;
  };
  
-@@ -2401,6 +2403,13 @@
+@@ -2496,6 +2498,13 @@
  		// the transition before building the turn from a consistent contract.
  		void this.whenWorkPoolYieldSettled()
  			.then(() => {
@@ -3653,7 +3655,7 @@
  				// Synchronous ownership check, atomic with the dispatch below:
  				// agent.prompt() claims streaming with no await in between, and the
  				// yield contract above mutates synchronously, so no install can
-@@ -2424,6 +2433,7 @@
+@@ -2519,6 +2528,7 @@
  				// Background deliveries queued meanwhile ride this turn instead of starting the next one.
  				delivery = this.yieldQueue.takeIdle();
  				const delivered = delivery.messages;
@@ -3661,7 +3663,7 @@
  				return this.agent.prompt(
  					delivered.length > 0 ? [...records, ...this.#withPreludeGuide(delivered)] : records,
  				);
-@@ -3208,6 +3218,7 @@
+@@ -3308,6 +3318,7 @@
  				let turnError: unknown;
  				const inFlightEpoch = this.#beginInFlight();
  				try {
@@ -3669,7 +3671,7 @@
  					await this.agent.prompt(messages.length === 1 ? first : messages);
  				} catch (error) {
  					turnError = error;
-@@ -3290,7 +3301,8 @@
+@@ -3390,7 +3401,8 @@
  			const keepPeerMessages =
  				boundary === "stop" && (this.#ircWakeHolds > 0 || this.#ircWakeTurnObserver !== undefined);
  			let hasDelivery = false;
@@ -3679,7 +3681,7 @@
  			queued.push(...this.yieldQueue.drainLazy());
  			// Tool-surface changes a call made (an `o2ctl mcp` mount) reach the next model call, not the next prompt.
  			if (boundary === "work") queued.push(...this.#tools.takeStepNotices());
-@@ -3770,6 +3782,9 @@
+@@ -3888,6 +3900,9 @@
  					this.#persistentThinking?.replayPrefix(live.messages, cut, model) ?? live.messages.slice(0, cut);
  				return { ...live, messages };
  			},
@@ -3689,7 +3691,7 @@
  			obfuscateTextForProvider: text => this.#obfuscateTextForProvider(text),
  			obfuscatePreparationForProvider: preparation => this.#obfuscatePreparationForProvider(preparation),
  			getPromptCacheKeyForModel: model => this.getPromptCacheKeyForModel(model),
-@@ -6746,7 +6761,15 @@
+@@ -7027,7 +7042,15 @@
  		coalescedSources: Set<string>,
  		onStart?: () => void,
  	): Promise<AgentContinueOutcome> {
@@ -3705,7 +3707,7 @@
  			// During an automatic-retry saga the primary model's selector cooldown
  			// can expire while a chain-tail fallback is still mid-backoff. Restoring
  			// the primary then would reset the retry budget and re-enter a model
-@@ -6754,16 +6777,17 @@
+@@ -7035,16 +7058,17 @@
  			// for retries; the primary can still be restored on the next user
  			// prompt or after the saga terminates.
  			const isAutomaticRetry = request.options.source === "automatic-retry";
@@ -3725,7 +3727,7 @@
  				return { status: "skipped", reason: "post-restore-unavailable" };
  			}
  			// A cooldown-expiry revert can drop the active window below the
-@@ -6783,7 +6807,7 @@
+@@ -7064,7 +7088,7 @@
  					followupQuery: submission,
  					isUserTurn: submission !== undefined,
  				});
@@ -3734,7 +3736,7 @@
  					return { status: "skipped", reason: reverted ? "post-restore-unavailable" : "session-unavailable" };
  				}
  			}
-@@ -6792,12 +6816,14 @@
+@@ -7073,12 +7097,14 @@
  					return { status: "skipped", reason: "session-unavailable" };
  				}
  			}
@@ -3750,7 +3752,7 @@
  					await this.agent.continue(signal, request.options);
  					return { status: "completed" };
  				} catch (error) {
-@@ -6838,6 +6864,8 @@
+@@ -7119,6 +7145,8 @@
  	#scheduleAgentContinue(options: ScheduledAgentContinueOptions): void {
  		const request: ScheduledAgentContinueRequest = {
  			schedulerToken: ++this.#agentContinueSchedulerToken,
@@ -3759,7 +3761,7 @@
  			options,
  		};
  		logger.debug("agent.continue scheduled", {
-@@ -6943,7 +6971,7 @@
+@@ -7224,7 +7252,7 @@
  			},
  			{
  				delayMs: options.delayMs,
@@ -3768,7 +3770,7 @@
  				onSkip: reason => {
  					releasePending(true);
  					this.#skipAgentContinue(reason, request);
-@@ -9822,6 +9850,35 @@
+@@ -10453,6 +10481,35 @@
  		return message;
  	}
  
@@ -3804,7 +3806,7 @@
  	#buildEvalStateContextMessage(): CustomMessage | undefined {
  		const session = this.#evalToolSession;
  		if (!session) return undefined;
-@@ -9869,6 +9926,16 @@
+@@ -10500,6 +10557,16 @@
  		return await this.#providerBoundary.convertMessagesToLlm(readable, model, signal);
  	}
  
@@ -3821,7 +3823,7 @@
  	/** Apply session-level stream hooks to a direct side request. */
  	prepareSimpleStreamOptions(options: SimpleStreamOptions, provider = "anthropic"): SimpleStreamOptions {
  		return this.#providerBoundary.prepareSimpleStreamOptions(options, provider);
-@@ -11659,17 +11726,28 @@
+@@ -12347,17 +12414,28 @@
  		// directly (auto-continue, queued-hidden drain) are autonomous and
  		// deliberately do not claim it.
  		const generation = this.#promptGeneration;
@@ -3851,7 +3853,7 @@
  			// A capped session hands the prompt back rather than start a run whose first request it refuses; refusing
  			// before the judges spares their calls and keeps `escalate` from moving a task that will not run.
  			const refusal = this.#refuseOverCostCap();
-@@ -11685,6 +11763,9 @@
+@@ -12373,6 +12451,9 @@
  						() => this.#promptGeneration === generation,
  					)
  				: undefined;
@@ -3861,7 +3863,7 @@
  			if (!(await logger.time("prompt:usagePreflight", () => this.#runUsageAwarePreflightForNextModelCall())))
  				return false;
  			// Flush any pending bash messages before the new prompt
-@@ -13099,6 +13180,7 @@
+@@ -13756,6 +13837,7 @@
  			this.#recovery.setAcceptTerminalEmptyStop(acceptTerminalEmptyStop);
  			const prepared = await this.#prepareUserAuthoredWake(message, setupAbort.signal, sessionGeneration);
  			if (!prepared) return false;
@@ -3945,7 +3947,7 @@
  }
 --- a/pi-coding-agent/src/session/session-advisors.ts
 +++ b/pi-coding-agent/src/session/session-advisors.ts
-@@ -14,6 +14,7 @@
+@@ -13,6 +13,7 @@
  } from "@oh-my-pi/pi-agent-core";
  import {
  	canReplayRemoteCompaction,
@@ -3953,7 +3955,7 @@
  	type CompactionResult,
  	compact,
  	compactionContextTokens,
-@@ -23,6 +24,7 @@
+@@ -22,6 +23,7 @@
  	isOpenAiRemoteCompactionApi,
  	NativeCompactionError,
  	prepareCompaction,
@@ -3973,7 +3975,7 @@
  import { buildSessionMetadata } from "./session-metadata";
  import type { YieldQueue } from "./yield-queue";
  
-@@ -2631,6 +2635,59 @@
+@@ -2641,6 +2645,59 @@
  		}
  	}
  
@@ -4012,7 +4014,7 @@
 +				scope === "live"
 +					? messagesSnapshot.slice()
 +					: buildSessionContext(pathEntries, prefixEntryId, entriesById).messages;
-+			const llmMessages = this.#host.convertToLlmForSideRequest(prefixMessages);
++			const llmMessages = this.#host.convertToLlmForSideRequest(prefixMessages, requestModel);
 +			if (!isCurrent(requestModel, signal)) return undefined;
 +			const context = await agent.buildSideRequestContext(llmMessages);
 +			if (!isCurrent(requestModel, signal)) return undefined;
@@ -4033,7 +4035,7 @@
  	async #maintainAdvisorContext(
  		advisor: ActiveAdvisor,
  		incoming: AgentMessage,
-@@ -2920,13 +2977,18 @@
+@@ -2930,13 +2987,18 @@
  						thinkingLevel: advisorCompactionThinkingLevel,
  						convertToLlm: messages => this.#host.convertToLlmForSideRequest(messages, candidate),
  						isUserAuthored: isUserAuthoredMessage,
@@ -4055,7 +4057,7 @@
  						preferWebsockets: this.#host.preferWebsockets(candidate),
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -21,7 +21,6 @@
+@@ -27,7 +27,6 @@
  import {
  	createBranchSummaryMessage,
  	createCompactionSummaryMessage,
@@ -4063,7 +4065,7 @@
  	followedByStreamStallContinueReminder,
  	isEmptyErrorTurn,
  	isUserWrittenPrompt,
-@@ -31,7 +30,12 @@
+@@ -37,7 +36,12 @@
  	REWIND_REPORT_MESSAGE_TYPE,
  	VIBE_MODE_CONTEXT_MESSAGE_TYPE,
  } from "./messages";
@@ -4077,7 +4079,7 @@
  import { projectShakeBranch, SHAKE_DELTA_TYPE } from "./shake-delta";
  import { IDLE_COMPACTION_MARKER_MESSAGE_TYPE, isIdleCompactionMarkerInfo } from "./compaction/labels";
  import { createCompactionMarker, pairedIdleCompaction } from "./transcript/idle-compaction-marker";
-@@ -639,15 +643,24 @@
+@@ -656,15 +660,24 @@
  		}
  	}
  
@@ -4109,7 +4111,7 @@
  		if (entry.type === "message") {
  			if (
  				!options?.transcript &&
-@@ -656,8 +669,19 @@
+@@ -673,8 +686,19 @@
  			) {
  				return;
  			}
@@ -4129,7 +4131,7 @@
  			if (
  				!options?.transcript &&
  				(entry.customType === PREWALK_PLAN_MESSAGE_TYPE ||
-@@ -951,35 +975,19 @@
+@@ -971,35 +995,19 @@
  		}
  	}
  
@@ -4215,7 +4217,7 @@
  	obfuscateTextForProvider(text: string | undefined): string | undefined;
  	obfuscatePreparationForProvider(preparation: CompactionPreparation): CompactionPreparation;
  	/** Gated cache identity: the agent's explicit key, else the Task family key when `model` opts in. */
-@@ -2261,7 +2270,7 @@
+@@ -2262,7 +2271,7 @@
  			) {
  				this.#host.emitNotice(
  					"warning",
@@ -4224,7 +4226,7 @@
  					"compaction",
  				);
  				try {
-@@ -2963,6 +2972,14 @@
+@@ -2964,6 +2973,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
  			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
@@ -4239,7 +4241,7 @@
  		if (!method) return;
  		this.#startSpeculationRun(contextTokens, method);
  	}
-@@ -3119,6 +3136,14 @@
+@@ -3120,6 +3137,14 @@
  			skipRemote: this.#remoteSpeculationFailed(model),
  			spotlightAvailable: this.#isSpotlightAvailable(),
  		});
@@ -4254,7 +4256,7 @@
  		if (!method) return false;
  		const thresholdTokens = resolveThresholdTokens(contextWindow, settings);
  		const graceCapTokens = Math.min(
-@@ -3205,8 +3230,11 @@
+@@ -3206,8 +3231,11 @@
  			if (compactionPrep.kind === "fromHook") return clear();
  			const candidates = this.#getCompactionModelCandidates(
  				this.#host.modelRegistry.getAvailable(),
@@ -4268,7 +4270,7 @@
  					: undefined,
  			);
  			if (candidates.length === 0) return clear();
-@@ -4867,6 +4895,71 @@
+@@ -4868,6 +4896,71 @@
  			this.#host.convertToLlmForSideRequest(messages, candidate, { withImageDescriptions: !!describeFor });
  	}
  
@@ -4340,7 +4342,7 @@
  	async #compactWithFallbackModel(
  		method: CompactionMethod,
  		preparation: CompactionPreparation,
-@@ -4910,6 +5003,9 @@
+@@ -4911,6 +5004,9 @@
  							? (payload, model, signal) =>
  									this.#host.extensionRunner?.emitBeforeProviderRequest(payload, model, signal)
  							: undefined,
@@ -4350,7 +4352,7 @@
  						// Route every summarization HTTP request through the
  						// session's side-stream transport so the provider
  						// concurrency cap (e.g. providers.ollama-cloud.maxConcurrency)
-@@ -7525,6 +7621,7 @@
+@@ -7526,6 +7622,7 @@
  									remoteSystemPrompt: this.#host.agent.state.systemPrompt,
  									...this.#sessionSummaryOptions(candidate, convertToLlm, telemetry),
  									initiatorOverride: "agent",
@@ -4358,7 +4360,7 @@
  									codexCompaction,
  									// On the final soft fallback, split summaries recover independently: a failed
  									// prefix does not repeat a successful history request. Other fallbacks and
-@@ -7549,9 +7646,11 @@
+@@ -7550,9 +7647,11 @@
  							);
  							break;
  						} catch (error) {
@@ -4371,7 +4373,7 @@
  
  							const message = error instanceof Error ? error.message : String(error);
  							const id = AIError.classify(
-@@ -7562,7 +7661,7 @@
+@@ -7563,7 +7662,7 @@
  								if (!nativeCompactionFailure) lastError = this.#buildCompactionAuthError();
  								break;
  							}
@@ -4380,7 +4382,7 @@
  								const nativeFailure = error instanceof NativeCompactionError;
  								logger.warn(
  									nativeFailure
-@@ -7614,9 +7713,11 @@
+@@ -7615,9 +7714,11 @@
  								retrySettings.enabled &&
  								attempt < retrySettings.maxRetries &&
  								!AIError.is(id, AIError.Flag.ContextOverflow) &&
@@ -4395,7 +4397,7 @@
  							if (!shouldRetry) {
  								if (error instanceof NativeCompactionError) {
  									nativeCompactionFailure ??= { error, provider: candidate.provider };
-@@ -7792,7 +7893,7 @@
+@@ -7793,7 +7894,7 @@
  				},
  			});
  		} catch (error) {
@@ -4404,7 +4406,7 @@
  				await emitAuto(
  					{
  						type: "auto_compaction_end",
-@@ -7824,10 +7925,11 @@
+@@ -7825,10 +7926,11 @@
  						result: undefined,
  						aborted: false,
  						willRetry: false,
@@ -4458,7 +4460,7 @@
  /** Capabilities borrowed from the owning AgentSession. */
  export interface SessionProviderBoundaryHost {
  	agent: Agent;
-@@ -234,8 +264,24 @@
+@@ -235,8 +265,24 @@
  		model: Model | undefined,
  		signal?: AbortSignal,
  	): Promise<Message[]> {
@@ -4487,7 +4489,7 @@
  	/** Applies session-level stream hooks and provider defaults to a side request. */
 --- a/pi-coding-agent/src/task/executor.ts
 +++ b/pi-coding-agent/src/task/executor.ts
-@@ -1545,6 +1545,10 @@
+@@ -1550,6 +1550,10 @@
  			// rejected the context (#13211). A per-spawn override still wins.
  			"compaction.midTurnEnabled": true,
  			...overrides,
