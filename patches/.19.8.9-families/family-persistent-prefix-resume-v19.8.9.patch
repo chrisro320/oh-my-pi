@@ -1,6 +1,6 @@
 --- a/pi-coding-agent/dist/types/session/agent-session.d.ts
 +++ b/pi-coding-agent/dist/types/session/agent-session.d.ts
-@@ -1072,7 +1072,9 @@
+@@ -1080,7 +1080,9 @@ export declare class AgentSession implements SettingsScope, AgentViewSession {
      resolveVideoAttachment(videoId: string): string | undefined;
      /** Total inline media data-URL bytes already carried in session history toward the 512 MiB request cap. */
      getVideoInlineMediaBytes(): number;
@@ -11,7 +11,7 @@
      /**
       * Make a rebuilt display context the live history. A snapshot the rebuild
       * appended is persisted first, at the slot this process sends it from, so a
-@@ -1991,8 +1993,10 @@
+@@ -1997,8 +1999,10 @@ export declare class AgentSession implements SettingsScope, AgentViewSession {
       */
      switchSession(sessionPath: string, options?: {
          onCwdChange?: (newCwd: string, previousCwd: string) => Promise<boolean>;
@@ -25,7 +25,7 @@
           * `--model` at startup, and record it in the session when it differs.
 --- a/pi-coding-agent/dist/types/session/messages.d.ts
 +++ b/pi-coding-agent/dist/types/session/messages.d.ts
-@@ -101,6 +101,18 @@
+@@ -101,6 +101,18 @@ export interface DemotedInterruptedThinking {
   * empty-thinking blocks, and trailing empty text placeholders.
   */
  export declare function demoteInterruptedThinking(message: Pick<AssistantMessage, "content">): DemotedInterruptedThinking | undefined;
@@ -46,7 +46,7 @@
   *  rejected before any output (an oversized 413 payload). Persisting it writes an
 --- a/pi-coding-agent/dist/types/session/session-manager.d.ts
 +++ b/pi-coding-agent/dist/types/session/session-manager.d.ts
-@@ -114,7 +114,12 @@
+@@ -116,7 +116,12 @@ export type ReadonlySessionManager = Pick<SessionManager, "getCwd" | "getRecorde
  export interface SessionClaimHandle {
      readonly sessionId: string;
  }
@@ -60,7 +60,7 @@
      cwd: string;
      sessionDir: string;
      sessionStorageDirs: readonly string[];
-@@ -277,8 +282,12 @@
+@@ -279,8 +284,12 @@ export declare class SessionManager {
       * target) and the error names where the session file actually lives.
       */
      rollbackMove(snapshot: SessionManagerStateSnapshot): Promise<void>;
@@ -75,7 +75,7 @@
      /**
       * Start a new session and persist its header before returning, except for a
       * `drop` (/delete) successor.
-@@ -318,7 +327,7 @@
+@@ -320,7 +329,7 @@ export declare class SessionManager {
          newSessionFile: string;
      } | undefined>;
      /** Move the session to a new working directory. */
@@ -84,7 +84,7 @@
      /**
       * Delete the session file on `close()` when it still holds only startup
       * metadata. The close-time check re-reads the file under its lock, so a
-@@ -367,7 +376,7 @@
+@@ -369,7 +378,7 @@ export declare class SessionManager {
       * wait for them.
       */
      flushSync(): void;
@@ -93,7 +93,7 @@
      close(): Promise<void>;
      /**
       * Raise the terminal write barrier ahead of the final {@link close}. Once
-@@ -633,9 +642,11 @@
+@@ -635,9 +644,11 @@ export declare class SessionManager {
       * @param model Model in "provider/modelId" format
       * @param role Optional role (default: "default")
       * @param options.fallback Why a retry fallback selected this model; it marks the entry `resolvedModelIsFallback`
@@ -105,7 +105,7 @@
      }): string;
      appendSessionInit(init: PersistedSessionInit): string;
      appendCompaction<T = unknown>(summary: string, shortSummary: string | undefined, firstKeptEntryId: string, tokensBefore: number, options?: {
-@@ -852,6 +863,8 @@
+@@ -858,6 +869,8 @@ export declare class SessionManager {
          /** What made the copy (see {@link SessionHeader.forkTrigger}); default `fork`. */
          trigger?: SessionForkTrigger;
          copyArtifacts?: boolean;
@@ -114,7 +114,7 @@
          suppressBreadcrumb?: boolean;
          sessionFile?: string;
          resetInheritedCost?: boolean;
-@@ -888,9 +901,10 @@
+@@ -894,9 +907,10 @@ export declare class SessionManager {
       * Open a session whose recorded directory `recordedCwd` is gone and move it,
       * artifacts included, into `cwd` so it resumes from there.
       * @param sessionDir Target session directory; defaults to `cwd`'s.
@@ -128,7 +128,7 @@
       * directory (session header) and the latest `session_init` contract (system
 --- a/pi-coding-agent/dist/types/session/session-storage.d.ts
 +++ b/pi-coding-agent/dist/types/session/session-storage.d.ts
-@@ -192,10 +192,13 @@
+@@ -192,10 +192,13 @@ export interface SessionStorage {
       * caller's appends would land in that session's journal; `SessionManager`
       * then moves its session to a sibling instead of writing that file.
       * File storage registers managed writers for move notifications and refuses
@@ -144,7 +144,7 @@
          draftCwd?: string;
          draftDirectories?: readonly string[];
          managed?: boolean;
-@@ -294,6 +297,8 @@
+@@ -294,6 +297,8 @@ export declare class FileSessionStorage implements SessionStorage {
      replaceSessionFileSync(fpath: string, replacement: string, unchanged: () => boolean): boolean;
      /** Share one daemon ownership claim between managers of this session in this realm. */
      claimSession(sessionId: string, sessionPath: string, options?: {
@@ -192,7 +192,7 @@
  /** `manifest.json` of a session archive. */
  export interface SessionArchiveManifest {
      /** Archive format version ({@link SESSION_ARCHIVE_VERSION}). */
-@@ -15,24 +12,6 @@
+@@ -15,24 +12,6 @@ export interface SessionArchiveManifest {
      /** omp version that wrote the archive. */
      omp: string;
  }
@@ -217,7 +217,7 @@
  /** User-facing failure of a pack, unpack, or move marker: missing input, bad archive, live owner. */
  export declare class SessionTransferError extends Error {
      constructor(message: string);
-@@ -69,10 +48,6 @@
+@@ -69,10 +48,6 @@ export interface UnpackSessionResult {
      /** How the session was placed. */
      mode: UnpackMode;
  }
@@ -228,7 +228,7 @@
  /**
   * Pack `sessionFile` with its artifacts and referenced blobs into the tar
   * `outPath` (written atomically). Refuses a session another live omp process
-@@ -99,9 +74,9 @@
+@@ -99,9 +74,9 @@ export declare function unpackSession(archivePath: string, options: UnpackSessio
   */
  export declare function markSessionMoved(sessionFile: string, label: string): Promise<void>;
  /**
@@ -244,7 +244,7 @@
  export declare function forkIfMovedAway(manager: SessionManager, sessionDir?: string): Promise<SessionManager>;
 --- a/pi-coding-agent/dist/types/session/turn-recovery.d.ts
 +++ b/pi-coding-agent/dist/types/session/turn-recovery.d.ts
-@@ -77,7 +77,8 @@
+@@ -77,7 +77,8 @@ export interface TurnRecoveryHost {
      appendSessionMessage(message: AssistantMessage): void;
      persistedAssistantEntryId(message: AssistantMessage): string | undefined;
      sessionMessageAlreadyPersisted(message: AssistantMessage): boolean;
@@ -254,7 +254,7 @@
      /** Edit mode resolved for the active model and settings, captured before a fallback swap. */
      resolveActiveEditMode(): EditModeSetting;
      /**
-@@ -256,7 +257,7 @@
+@@ -257,7 +258,7 @@ export declare class TurnRecovery {
       * primary, so callers can re-run the pre-send context-fit check against the
       * reverted (possibly smaller) window before issuing the next request.
       */
@@ -265,7 +265,7 @@
       * `provider`: the error's retry-after hint (merged with the stored credential block) or the
 --- a/pi-coding-agent/src/collab/guest.ts
 +++ b/pi-coding-agent/src/collab/guest.ts
-@@ -692,7 +692,9 @@
+@@ -692,7 +692,9 @@ export class CollabGuestLink {
  					// history, so rebuild the message array from the ingested entries
  					// exactly as the host does after appendCompaction/branchWithSummary
  					// (session-maintenance.ts, agent-session.ts).
@@ -278,7 +278,7 @@
  			}
 --- a/pi-coding-agent/src/modes/controllers/selector-controller.ts
 +++ b/pi-coding-agent/src/modes/controllers/selector-controller.ts
-@@ -2372,10 +2372,11 @@
+@@ -2430,10 +2430,11 @@ export class SelectorController {
  		const continuation =
  			options?.continuation ??
  			(options?.followContinuation ? await findSessionContinuation(sessionPath) : undefined);
@@ -293,7 +293,7 @@
  		let modelFallbackWarning: string | undefined;
  		// The warning of the last cwd application, which names where the session ends up. Shown after the
  		// re-render below, which would clear it; a switch that does not commit renders nothing more, so a
-@@ -2383,7 +2384,8 @@
+@@ -2441,7 +2442,8 @@ export class SelectorController {
  		let memoryWarning: string | undefined;
  		let switched = false;
  		try {
@@ -303,7 +303,7 @@
  				onCwdChange: async (newCwd, sourceCwd) => {
  					memoryWarning = undefined;
  					if (normalizePathForComparison(newCwd) === normalizePathForComparison(sourceCwd)) return true;
-@@ -2420,9 +2422,9 @@
+@@ -2478,9 +2480,9 @@ export class SelectorController {
  		// Clear and re-render the chat
  		await this.ctx.renderInitialMessages({ clearTerminalHistory: true });
  		await this.ctx.reloadTodos();
@@ -315,7 +315,7 @@
  				feedback.hint,
  			);
  		else if (movedProject) this.ctx.showStatus(`Resumed session in ${shortenPath(newCwd)}`, feedback.hint);
-@@ -2438,33 +2440,18 @@
+@@ -2496,33 +2498,18 @@ export class SelectorController {
  		return true;
  	}
  
@@ -358,7 +358,7 @@
  	async handleSessionDeleteCommand(): Promise<void> {
 --- a/pi-coding-agent/src/sdk.ts
 +++ b/pi-coding-agent/src/sdk.ts
-@@ -2481,6 +2481,9 @@
+@@ -2499,6 +2499,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  	if (path.resolve(agentDir) !== path.resolve(getAgentDir())) {
  		sessionManager.setRecapJournalPath(getHistoryDbPath(agentDir));
  	}
@@ -368,7 +368,7 @@
  	const configuredDirs = options.additionalDirectories
  		? options.additionalDirectories
  		: cfgWorkspaceAdditionalDirectories.get(settings);
-@@ -2691,12 +2694,10 @@
+@@ -2709,12 +2712,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  	// Resolves the session/agent thinking level using the same precedence we
  	// apply at startup: explicit option → persisted session entry → restored
  	// model selector suffix → default role's explicit selector → the host
@@ -387,7 +387,7 @@
  		if (level === undefined && hasExistingSession && hasThinkingEntry) {
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -630,6 +630,7 @@
+@@ -638,6 +638,7 @@ import {
  	type BranchSummaryEntry,
  	COMMITTED_HEAD_CUSTOM_TYPE,
  	isAutomaticForkTrigger,
@@ -395,7 +395,7 @@
  	type NewSessionOptions,
  	type PersistedSessionInit,
  	type SamplingOverrides,
-@@ -660,8 +661,10 @@
+@@ -669,8 +670,10 @@ import {
  	cleanupEmptyMoveSession,
  	copySessionArtifacts,
  	extractSessionInit,
@@ -406,7 +406,7 @@
  } from "./session-manager";
  import { customSessionStorage } from "./session-storage";
  import { SessionMemory, type SessionMemoryHost } from "./session-memory";
-@@ -799,6 +802,17 @@
+@@ -819,6 +822,17 @@ import {
  } from "../tools/settings";
  import { cfgTtsrJudge } from "../export/ttsr-settings";
  
@@ -424,7 +424,7 @@
  /** Advisor settings whose edit toggles or rebuilds a running advisor. */
  const cfgAdvisorRuntimeInputs = combine({
  	enabled: cfgAdvisorEnabled,
-@@ -1278,6 +1292,16 @@
+@@ -1298,6 +1312,16 @@ export interface SessionUiTeardown {
  	rollback(): void;
  }
  
@@ -441,7 +441,7 @@
  export class AgentSession implements SettingsScope, AgentViewSession {
  	/**
  	 * Cross-thread identity token (`${homeThreadId}:${snowflake}`), unique per
-@@ -2834,7 +2858,7 @@
+@@ -2869,7 +2893,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		const evalKernelOwnerId = this.#eval.getKernelOwnerId();
  		this.#pythonMemory = new PythonMemoryGuard(() => livePythonKernelsOwnedBy(evalKernelOwnerId));
  		this.#imageDescriptions = config.imageDescriptions;
@@ -450,7 +450,7 @@
  		if (initialEvalStateContext) {
  			// Persist the startup snapshot at the slot this process sends it from, so
  			// the next resumed process rebuilds the same request prefix (#15736).
-@@ -3077,7 +3101,8 @@
+@@ -3120,7 +3144,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			appendSessionMessage: message => this.#appendSessionMessage(message),
  			persistedAssistantEntryId: message => (message as PersistedAssistantMessage)[kPersistedSessionEntryId],
  			sessionMessageAlreadyPersisted: message => this.#sessionMessageAlreadyPersisted(message),
@@ -460,7 +460,7 @@
  			resolveActiveEditMode: () => this.#tools.resolveActiveEditMode(),
  			reconcileHead: () => this.#tools.reconcileHead(),
  			forceHeadFold: () => this.forceHeadFold(),
-@@ -3800,7 +3825,7 @@
+@@ -3846,7 +3871,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			buildDisplaySessionContext: model => this.buildDisplaySessionContext(model),
  			replaceMessagesFromSessionContext: messages => this.replaceMessagesFromSessionContext(messages),
  			// The rewritten history carries no snapshot yet, so always build one.
@@ -469,7 +469,7 @@
  			convertToLlmForSideRequest: (messages, reader, options) =>
  				this.#providerBoundary.convertToLlmForSideRequest(messages, reader, options),
  			imageDescriptionModel: reader => this.#providerBoundary.imageDescriptionModel(reader),
-@@ -10251,17 +10276,25 @@
+@@ -10272,17 +10297,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return total;
  	}
  
@@ -500,7 +500,7 @@
  		return { ...context, messages: [...context.messages, evalStateContext] };
  	}
  
-@@ -10310,11 +10343,21 @@
+@@ -10331,11 +10364,21 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  	}
  
  	/**
@@ -526,7 +526,7 @@
  		const session = this.#evalToolSession;
  		if (!session) return undefined;
  		const historyHasEval = this.sessionManager
-@@ -10322,14 +10365,6 @@
+@@ -10343,14 +10386,6 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			.some(entry => entry.type === "message" && isEvalActivity(entry.message));
  		const content = formatEvalStateContext(session, { historyHasEval });
  		if (!content) return undefined;
@@ -541,7 +541,7 @@
  		return {
  			role: "custom",
  			customType: EVAL_STATE_CONTEXT_TYPE,
-@@ -15571,6 +15606,7 @@
+@@ -15692,6 +15727,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			// stop and settle in-flight advisors before muting their feeds.
  			await this.#advisors.drainAndDetachRecorders();
  			const bashTransition = this.#bash.beginSessionTransition();
@@ -549,7 +549,7 @@
  
  			// Fork the session (creates new session file with same entries)
  			let forkResult: { oldSessionFile: string; newSessionFile: string } | undefined;
-@@ -15589,6 +15625,7 @@
+@@ -15710,6 +15746,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  			this.#bash.markSessionTransition(bashTransition);
  			await this.#finishBashTransition(bashTransition, true);
@@ -557,16 +557,16 @@
  			// The fork clones the transcript and keeps this recovery state running
  			// under a fresh id, so the work already produced is still this session's.
  			this.#recovery.reanchorServedAttribution(previousSessionId);
-@@ -16559,7 +16596,7 @@
+@@ -16680,7 +16717,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  
  	async #setModelWithProviderSessionReset(
- 		model: Model,
+ 		model: Model | undefined,
 -		options?: { restoringSession: boolean; commit?: boolean },
 +		options?: { restoringSession?: boolean; commit?: boolean; commitSelection?: () => void },
  	): Promise<void> {
  		const currentModel = this.model;
- 		const isChanging = !routedModelsAreEqual(currentModel, model);
-@@ -16587,6 +16624,9 @@
+ 		if (!currentModel && !model) return;
+@@ -16710,6 +16747,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  		}
  		this.agent.setModel(model);
@@ -576,7 +576,7 @@
  		// Model mutations driven through ModelControls (explicit /model, prewalk
  		// hand-offs, retry-fallback, model cycling) funnel through this method,
  		// so this is the single point that notifies subscribers (ACP config
-@@ -17681,8 +17721,10 @@
+@@ -17809,8 +17849,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		sessionPath: string,
  		options?: {
  			onCwdChange?: (newCwd: string, previousCwd: string) => Promise<boolean>;
@@ -588,7 +588,7 @@
  			/**
  			 * Use this model instead of the target's saved one, like an explicit
  			 * `--model` at startup, and record it in the session when it differs.
-@@ -17697,6 +17739,9 @@
+@@ -17825,6 +17867,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			onModelFallback?: (warning: string) => void;
  		},
  	): Promise<boolean> {
@@ -598,7 +598,7 @@
  		const queued = this.#enterSessionTransition(() => this.switchSession(sessionPath, options));
  		if (queued) return queued;
  		const explicitModel = options?.model;
-@@ -17705,7 +17750,7 @@
+@@ -17833,7 +17878,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		}
  		using _transition = this.#beginSessionTransition();
  		const previousSessionFile = this.sessionManager.getSessionFile();
@@ -607,7 +607,7 @@
  			? path.resolve(previousSessionFile) !== path.resolve(sessionPath)
  			: true;
  		// Emit session_before_switch event (can be cancelled)
-@@ -17740,7 +17785,9 @@
+@@ -17868,7 +17913,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		// blowing the heap before the new session even loads (issue #3846). The
  		// error-recovery path rebuilds the context on demand from the restored
  		// state instead.
@@ -618,10 +618,10 @@
  		// switchSession replaces these arrays wholesale during load/rollback, so retaining
  		// the existing message objects is sufficient and avoids structured-clone failures for
  		// extension/custom metadata that is valid to persist but not cloneable.
-@@ -17803,12 +17850,13 @@
- 		let previousSessionClaim: SessionClaimHandle | undefined;
+@@ -17932,12 +17979,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		let claimTaken = false;
  		let uiTeardown: SessionUiTeardown | undefined;
+ 		let undoModelSettings: (() => Promise<void>) | undefined;
 +		let writableAdoption: SessionAdoption | undefined;
 +		let relocationSnapshot: SessionManagerStateSnapshot | undefined;
  		try {
@@ -637,7 +637,7 @@
  			// The file may be reloaded at the same path with a different latest contract (or the
  			// switch rolled back via restoreState); re-read it on the next model call either way.
  			this.#sessionInit = undefined;
-@@ -17816,7 +17864,22 @@
+@@ -17945,7 +17993,22 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			// failure or refusal never leaves a window where another process can claim it.
  			previousSessionClaim = this.sessionManager.takeSessionClaim();
  			claimTaken = true;
@@ -661,9 +661,9 @@
  			this.#bash.markSessionTransition(bashTransition);
  			const newCwd = this.sessionManager.getCwd();
  			const recordedCwd = this.sessionManager.getRecordedCwd() ?? previousSessionState.cwd;
-@@ -17852,7 +17915,9 @@
+@@ -17987,7 +18050,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  				const recorded = this.sessionManager.getModelPreset();
- 				this.settings.setSessionModelPreset(recorded === undefined ? previousModelPreset : (recorded ?? undefined));
+ 				if (recorded !== undefined) this.settings.setSessionModelPreset(recorded ?? undefined);
  			}
 -			let sessionContext = this.buildDisplaySessionContext();
 +			let sessionContext = this.buildDisplaySessionContext(undefined, {
@@ -672,7 +672,7 @@
  			// Resolve the target's model before announcing the switch, so an
  			// unrestorable one rolls back before any hook sees the target session.
  			const targetModelStrings = getRestorableSessionModels(
-@@ -17945,13 +18010,13 @@
+@@ -18084,7 +18149,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  					targetModelStrings.length > 0
  						? resolveSessionModelSelector(this.#modelRegistry, targetModelStrings[0])?.model
  						: undefined;
@@ -680,6 +680,8 @@
 +				if (!options?.preserveLocalCwd && explicitModel && !routedModelsAreEqual(savedModel, targetModel)) {
  					this.sessionManager.appendModelChange(formatModelStringWithRouting(targetModel));
  				}
+ 			} else if (freshSelection) {
+@@ -18092,7 +18157,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  
  			const model = this.model;
@@ -688,7 +690,7 @@
  				const interruptedTurnAbort = createInterruptedTurnAbortMessage(this.sessionManager.getBranch(), {
  					api: model.api,
  					provider: model.provider,
-@@ -17959,7 +18024,9 @@
+@@ -18100,7 +18165,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  				});
  				if (interruptedTurnAbort) {
  					this.sessionManager.appendMessage(interruptedTurnAbort);
@@ -699,7 +701,7 @@
  					this.agent.replaceMessages(sessionContext.messages);
  				}
  			}
-@@ -18049,6 +18116,7 @@
+@@ -18192,6 +18259,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  				this.#releasePersistedBrowserTabs();
  			}
  			this.#recordModelPreset();
@@ -707,7 +709,7 @@
  			// Last, after every step that can throw (`onModelFallback` included): a throw before this
  			// point rolls back in the catch below, which restores the outgoing claim.
  			if (claimTaken) this.sessionManager.commitSessionClaim(previousSessionClaim);
-@@ -18056,6 +18124,19 @@
+@@ -18200,6 +18268,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			await this.#finishBashTransition(bashTransition, true);
  			return true;
  		} catch (error) {
@@ -727,7 +729,7 @@
  			// Before restoreState, so a throw there cannot leave the outgoing lease detached. The claim goes back
  			// only while the file the rollback returns to still holds the outgoing session.
  			if (claimTaken) {
-@@ -18161,6 +18242,9 @@
+@@ -18304,6 +18385,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  				}
  			}
  			this.#bash.finishSessionTransition(bashTransition, false);
@@ -737,7 +739,7 @@
  			if (error === SESSION_CWD_CHANGE_REJECTED) return false;
  			throw error;
  		}
-@@ -18234,6 +18318,62 @@
+@@ -18377,6 +18461,62 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return { selectedText: draft.text, selectedImages: draft.images, cancelled: !completed };
  	}
  
@@ -800,7 +802,7 @@
  	/**
  	 * Shared {@link branch}/{@link fork}(entryId) transition: moves the live session onto a
  	 * new session file holding the root-to-`leafId` path (an empty one when `leafId` is
-@@ -18297,6 +18437,7 @@
+@@ -18440,6 +18580,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		try {
  			advisorRecordersDetached = true;
  			await this.#advisors.drainAndDetachRecorders();
@@ -808,7 +810,7 @@
  			try {
  				// A prompt admitted during the drain awaits above belongs to the history
  				// being replaced; the generation bump drops its pending setup.
-@@ -18337,6 +18478,7 @@
+@@ -18480,6 +18621,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			} finally {
  				await this.#finishBashTransition(bashTransition, sessionTransitioned);
  			}
@@ -816,7 +818,7 @@
  			this.#prunedTerminalFailure = undefined;
  			this.#clearSessionScopedToolState();
  			this.#rehydrateCheckpointRewindState();
-@@ -18349,8 +18491,12 @@
+@@ -18492,8 +18634,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			this.#memory.rekeyForCurrentSessionId();
  			await this.#memory.resetContextForNewTranscript();
  
@@ -831,7 +833,7 @@
  
  			// Emit session_branch event to hooks (after branch completes)
  			if (this.#extensionRunner) {
-@@ -18450,6 +18596,7 @@
+@@ -18593,6 +18739,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		try {
  			advisorRecordersDetached = true;
  			await this.#advisors.drainAndDetachRecorders();
@@ -839,7 +841,7 @@
  			try {
  				if (this.sessionManager.getSessionId() !== sessionId || this.sessionManager.getLeafId() !== leafId) {
  					throw new Error("Cannot branch /btw: session changed since /btw started");
-@@ -18466,6 +18613,7 @@
+@@ -18609,6 +18756,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			} finally {
  				await this.#finishBashTransition(bashTransition, sessionTransitioned);
  			}
@@ -847,7 +849,7 @@
  
  			this.#prunedTerminalFailure = undefined;
  			this.#clearSessionScopedToolState();
-@@ -18820,6 +18968,9 @@
+@@ -18963,6 +19111,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			newLeafId = landingId;
  		}
  
@@ -857,7 +859,7 @@
  		// Switch leaf (with or without summary)
  		// Summary is attached at the navigation target position (newLeafId), not the old branch
  		const bashTransition = this.#bash.beginSessionTransition();
-@@ -18849,6 +19000,7 @@
+@@ -18992,6 +19143,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		// The live preset stays across the move: record it where the branch now continues, so a resume restores it.
  		this.#recordModelPreset();
  
@@ -875,7 +877,7 @@
  	isCustomMessageContent,
  	type BashExecutionMessage,
  	type PythonExecutionMessage,
-@@ -561,6 +560,33 @@
+@@ -561,6 +560,33 @@ export function demoteInterruptedThinking(
  	};
  }
  
@@ -909,7 +911,7 @@
  /** Drop an incomplete trailing thinking run from an interrupted assistant in the LLM view. */
  function stripDemotedThinkingForLlm(message: AssistantMessage): AssistantMessage {
  	const demoted = demoteInterruptedThinking(message);
-@@ -1165,6 +1191,7 @@
+@@ -1165,6 +1191,7 @@ function convertImageBearingCustomMessage(message: CustomMessage | HookMessage):
  interface ConvertMemoEntry {
  	interruptedNext: boolean;
  	projection?: object;
@@ -917,7 +919,7 @@
  	fragment: Message[];
  }
  const convertCache = new WeakMap<AgentMessage, ConvertMemoEntry>();
-@@ -1192,6 +1219,7 @@
+@@ -1192,6 +1219,7 @@ interface ConvertArrayMemo {
  	length: number;
  	output: Message[];
  	tail: AgentMessage | undefined;
@@ -925,7 +927,7 @@
  	prefixOutputLen: number;
  	/** {@link VoiceScope} state before the tail, so growth resumes the scan at the old tail. */
  	prefixVoiceOpen: boolean;
-@@ -1234,8 +1262,9 @@
+@@ -1234,8 +1262,9 @@ function liveDelegationConversation(details: unknown): LiveDelegationDetails["co
  }
  
  /** Convert one message to its LLM fragment. `interruptedNext` is true only for an
@@ -937,7 +939,7 @@
  	switch (m.role) {
  		case "bashExecution":
  			if (m.excludeFromContext) {
-@@ -1302,6 +1331,9 @@
+@@ -1302,6 +1331,9 @@ function convertOne(m: AgentMessage, interruptedNext: boolean, obfuscator?: Secr
  		}
  		case "custom": {
  			if (m.excludeFromContext || !isCustomMessageContent(m.content)) return [];
@@ -947,7 +949,7 @@
  			if (isSteeringUserMessage(m)) {
  				const converted = convertMessageToLlm(wrapSteeringUserMessage(m));
  				return converted ? [converted] : [];
-@@ -1359,16 +1391,43 @@
+@@ -1359,16 +1391,43 @@ function convertOne(m: AgentMessage, interruptedNext: boolean, obfuscator?: Secr
  			return converted ? [converted] : [];
  		}
  		case "assistant": {
@@ -998,7 +1000,7 @@
  			const converted = convertMessageToLlm(source);
  			return converted ? [converted] : [];
  		}
-@@ -1533,7 +1592,7 @@
+@@ -1533,7 +1592,7 @@ function convertMessageAt(
  	index: number,
  	includeInterruptedThinking: boolean,
  	voice: VoiceScope,
@@ -1007,7 +1009,7 @@
  	supportsVideoRead = false,
  ): readonly Message[] {
  	const m = messages[index];
-@@ -1541,12 +1600,16 @@
+@@ -1541,12 +1600,16 @@ function convertMessageAt(
  	// the quote: that marker still requires stripping the incomplete run.
  	if (m.role === "assistant") {
  		const next = messages[index + 1];
@@ -1026,7 +1028,7 @@
  		}
  	}
  	if (!includeInterruptedThinking && m.role === "custom" && m.customType === INTERRUPTED_THINKING_MESSAGE_TYPE) {
-@@ -1561,10 +1624,20 @@
+@@ -1561,10 +1624,20 @@ function convertMessageAt(
  			if (!wasOpen) return NO_LLM_MESSAGES;
  		} else if (wasOpen && !change) {
  			const notice = liveEndedNotice(m);
@@ -1049,7 +1051,7 @@
  }
  
  /** A converted viewer message and its position in the source and converted histories. */
-@@ -1580,8 +1653,9 @@
+@@ -1580,8 +1653,9 @@ export interface ContextViewMessage {
   * {@link wrapSteeringForModel} sends (sharing its wrapper cache); it maps
   * one-to-one, so source indices hold. Mirrors the {@link convertToLlm} loop
   * through {@link convertMessageAt}, then applies the send path's replay policy
@@ -1061,7 +1063,7 @@
   *
   * Kept separate from `convertToLlm` because the viewer needs source indices:
   * reporting them from `convertToLlm` would add a per-message callback and
-@@ -1595,7 +1669,13 @@
+@@ -1595,7 +1669,13 @@ export function convertMessagesForContextView(messages: AgentMessage[], model?:
  		model?.compat !== undefined && "supportsVideoRead" in model.compat && model.compat.supportsVideoRead === true;
  	const result: ContextViewMessage[] = [];
  	const voice: VoiceScope = { open: false };
@@ -1075,7 +1077,7 @@
  		for (const message of convertMessageAt(
  			modelMessages,
  			sourceIndex,
-@@ -1616,6 +1696,7 @@
+@@ -1616,6 +1696,7 @@ export function convertMessagesForContextView(messages: AgentMessage[], model?:
  function convertOneCached(
  	m: AgentMessage,
  	interruptedNext: boolean,
@@ -1083,7 +1085,7 @@
  	obfuscator: SecretObfuscator | undefined,
  	projection: object | undefined,
  ): Message[] {
-@@ -1629,15 +1710,15 @@
+@@ -1629,15 +1710,15 @@ function convertOneCached(
  		}
  	}
  	const cached = convertCache.get(m);
@@ -1102,7 +1104,7 @@
  	return fragment;
  }
  
-@@ -1697,6 +1778,7 @@
+@@ -1697,6 +1778,7 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
  	// array while swapping earlier identities, forcing a full rebuild.
  	let out: Message[];
  	let start: number;
@@ -1110,7 +1112,7 @@
  	const voice: VoiceScope = { open: false };
  	if (
  		reusable &&
-@@ -1707,6 +1789,7 @@
+@@ -1707,6 +1789,7 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
  	) {
  		out = memo.output.slice(0, memo.prefixOutputLen);
  		start = memo.length - 1;
@@ -1118,7 +1120,7 @@
  		voice.open = memo.prefixVoiceOpen;
  	} else {
  		out = [];
-@@ -1717,13 +1800,18 @@
+@@ -1717,13 +1800,18 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
  	// reaches the final index so the next growth can reuse this prefix.
  	let prefixOutputLen = 0;
  	let prefixVoiceOpen = false;
@@ -1139,7 +1141,7 @@
  		const fragment = convertMessageAt(messages, i, includeInterruptedThinking, voice, convert, supportsVideoRead);
  		for (const msg of fragment) out.push(msg);
  	}
-@@ -1740,6 +1828,7 @@
+@@ -1740,6 +1828,7 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
  		output: out,
  		tail,
  		prefixOutputLen,
@@ -1149,7 +1151,7 @@
  	return out;
 --- a/pi-coding-agent/src/session/model-controls.ts
 +++ b/pi-coding-agent/src/session/model-controls.ts
-@@ -664,14 +664,15 @@
+@@ -693,14 +693,15 @@ export class ModelControls {
  	}
  
  	/**
@@ -1173,7 +1175,7 @@
  
 --- a/pi-coding-agent/src/session/session-context.ts
 +++ b/pi-coding-agent/src/session/session-context.ts
-@@ -28,7 +28,7 @@
+@@ -28,7 +28,7 @@ import {
  	createBranchSummaryMessage,
  	createCompactionSummaryMessage,
  	createCustomMessage,
@@ -1182,7 +1184,7 @@
  	isEmptyErrorTurn,
  	isUserWrittenPrompt,
  	liveVoiceScopeChange,
-@@ -1066,16 +1066,23 @@
+@@ -1066,16 +1066,23 @@ export function buildBranchContext(
  	// later user message follows through non-context entries (`session_exit`,
  	// labels, etc.); otherwise a resumed session replays a dead partial turn
  	// and can spend minutes reprocessing old context before the new prompt.
@@ -1213,7 +1215,7 @@
  			// strand those results with no preceding tool_use — a shape providers
 --- a/pi-coding-agent/src/session/session-maintenance.ts
 +++ b/pi-coding-agent/src/session/session-maintenance.ts
-@@ -4516,21 +4516,13 @@
+@@ -4522,21 +4522,13 @@ export class SessionMaintenance {
  					// same context re-runs the same plan into the same cap, so tell the
  					// model what happened and to act in smaller steps.
  					if (assistantMessage.usage.output > 0) {
@@ -1242,7 +1244,7 @@
  					}
  					logger.debug("Retrying response.incomplete without compaction (below threshold)", {
  						model: `${assistantMessage.provider}/${assistantMessage.model}`,
-@@ -4660,6 +4652,25 @@
+@@ -4666,6 +4658,25 @@ export class SessionMaintenance {
  		return COMPACTION_CHECK_NONE;
  	}
  
@@ -1270,7 +1272,7 @@
  	 * Returns true if promotion succeeded (caller should retry without compacting).
 --- a/pi-coding-agent/src/session/session-manager.ts
 +++ b/pi-coding-agent/src/session/session-manager.ts
-@@ -48,6 +48,7 @@
+@@ -48,6 +48,7 @@ import { type BlobPutOptions, type BlobPutResult, BlobStore, lazyImageDataSync }
  import { invalidateMessageCache } from "@oh-my-pi/pi-agent-core/compaction";
  import { ColdStore, readColdTransiently } from "./cold-store";
  import type { CompactionMethod } from "./compaction";
@@ -1278,7 +1280,7 @@
  import {
  	type BashExecutionMessage,
  	type CustomMessage,
-@@ -381,6 +382,29 @@
+@@ -381,6 +382,29 @@ async function mergeDirectoryInto(
  	return stranded;
  }
  
@@ -1308,7 +1310,7 @@
  /**
   * Relocate a session's artifacts directory for {@link SessionManager.moveTo}.
   *
-@@ -401,7 +425,26 @@
+@@ -401,7 +425,26 @@ async function mergeDirectoryInto(
   * but not reachable as a spill — two writers that shared one id
   * space cannot both be.
   */
@@ -1336,7 +1338,7 @@
  	try {
  		await fs.promises.rename(source, destination);
  		return "renamed";
-@@ -1085,7 +1128,13 @@
+@@ -1100,7 +1143,13 @@ interface OwnedSessionClaim {
  	refs: number;
  }
  
@@ -1351,7 +1353,7 @@
  	cwd: string;
  	sessionDir: string;
  	sessionStorageDirs: readonly string[];
-@@ -3012,6 +3061,10 @@
+@@ -3027,6 +3076,10 @@ export class SessionManager {
  		this.#closeWriterEventually();
  		this.#diskTail = Promise.resolve();
  		this.#clearDiskError();
@@ -1362,7 +1364,7 @@
  
  		this.#cwd = snapshot.cwd;
  		this.#sessionDir = snapshot.sessionDir;
-@@ -3209,16 +3262,138 @@
+@@ -3224,16 +3277,138 @@ export class SessionManager {
  			await this.#rewriteAtomically();
  		}
  	}
@@ -1504,7 +1506,7 @@
  	): Promise<void> {
  		await this.#drainAndCloseWriter();
  		this.#clearDiskError();
-@@ -3239,8 +3414,10 @@
+@@ -3254,8 +3429,10 @@ export class SessionManager {
  
  		// A switch gives up the previous file only once the target has loaded with a valid header.
  		// Opening claims nothing: the first write does, so inspecting a session never counts as owning it.
@@ -1517,7 +1519,7 @@
  
  		this.#sessionFile = resolvedSessionFile;
  		this.#rememberBreadcrumb(this.#cwd, resolvedSessionFile);
-@@ -3294,6 +3471,11 @@
+@@ -3309,6 +3486,11 @@ export class SessionManager {
  			this.#fallbackRuntimeOnly = false;
  		}
  
@@ -1529,7 +1531,7 @@
  		this.#applyEntries(header, fileEntries.slice(1) as SessionEntry[]);
  		this.#expectedDiskSize = sourceSize;
  		this.#additionalDirectories = header.additionalDirectories ?? [];
-@@ -3506,7 +3688,7 @@
+@@ -3521,7 +3703,7 @@ export class SessionManager {
  	}
  
  	/** Move the session to a new working directory. */
@@ -1538,7 +1540,7 @@
  		using _writer = this.#moveWriter.enter();
  		const resolvedCwd = path.resolve(newCwd);
  		const resolvedTargetDir = targetSessionDir ? path.resolve(targetSessionDir) : undefined;
-@@ -3587,6 +3769,14 @@
+@@ -3602,6 +3784,14 @@ export class SessionManager {
  		}
  
  		let sessionFileExisted = false;
@@ -1553,7 +1555,7 @@
  		// Track source+dest for concurrent completed appends during relocation
  		// (see `#sessionFileRelocating`). Existence of either path decides the
  		// live write target — not a `#diskEpoch` bump, which would cancel any
-@@ -3616,66 +3806,66 @@
+@@ -3631,66 +3821,66 @@ export class SessionManager {
  				sessionFileExisted = this.#storage.existsSync(oldSessionFile);
  				let sessionMoved = false;
  				let artifactsRenamed = false;
@@ -1662,7 +1664,7 @@
  				if (sessionFileExisted && sessionPathChanged) {
  					this.#header.previousSessionFiles = [
  						...new Set([...(this.#header.previousSessionFiles ?? []), path.resolve(oldSessionFile)]),
-@@ -3695,6 +3885,7 @@
+@@ -3710,6 +3900,7 @@ export class SessionManager {
  				this.#sessionFileRelocating = null;
  			}
  
@@ -1670,7 +1672,7 @@
  			this.#cwd = resolvedCwd;
  			this.#sessionDir = nextSessionDir;
  			this.#rememberSessionStorageDir(nextSessionDir);
-@@ -3725,9 +3916,35 @@
+@@ -3740,9 +3931,35 @@ export class SessionManager {
  				this.#forceFileCreation = true;
  				await this.#rewriteAtomically();
  			}
@@ -1706,7 +1708,7 @@
  			try {
  				this.#updateOwner(this.#sessionFile, this.#cwd, this.#additionalDirectories);
  			} catch (restoreError) {
-@@ -4012,65 +4229,66 @@
+@@ -4027,65 +4244,66 @@ export class SessionManager {
  		}
  	}
  
@@ -1824,7 +1826,7 @@
  	}
  
  	/**
-@@ -4861,14 +5079,15 @@
+@@ -4881,14 +5099,15 @@ export class SessionManager {
  	 * @param model Model in "provider/modelId" format
  	 * @param role Optional role (default: "default")
  	 * @param options.fallback Why a retry fallback selected this model; it marks the entry `resolvedModelIsFallback`
@@ -1842,7 +1844,7 @@
  			fallback: options?.fallback,
  		};
  		this.#recordEntry(entry);
-@@ -5612,6 +5831,8 @@
+@@ -5642,6 +5861,8 @@ export class SessionManager {
  			/** What made the copy (see {@link SessionHeader.forkTrigger}); default `fork`. */
  			trigger?: SessionForkTrigger;
  			copyArtifacts?: boolean;
@@ -1851,7 +1853,7 @@
  			suppressBreadcrumb?: boolean;
  			sessionFile?: string;
  			resetInheritedCost?: boolean;
-@@ -5705,15 +5926,44 @@
+@@ -5735,15 +5956,44 @@ export class SessionManager {
  			manager.#index.rebuild(history);
  		}
  		manager.#forceFileCreation = true;
@@ -1903,7 +1905,7 @@
  	}
  
  	/**
-@@ -5854,6 +6104,7 @@
+@@ -5884,6 +6134,7 @@ export class SessionManager {
  	 * Open a session whose recorded directory `recordedCwd` is gone and move it,
  	 * artifacts included, into `cwd` so it resumes from there.
  	 * @param sessionDir Target session directory; defaults to `cwd`'s.
@@ -1911,7 +1913,7 @@
  	 * @throws {SessionMoveRefusedError} when another live omp process writes the session.
  	 */
  	static async openRelocated(
-@@ -5861,16 +6112,27 @@
+@@ -5891,16 +6142,27 @@ export class SessionManager {
  		recordedCwd: string,
  		cwd: string,
  		sessionDir?: string,
@@ -1942,7 +1944,7 @@
  			throw error;
  		}
  		return manager;
-@@ -6005,19 +6267,18 @@
+@@ -6035,19 +6297,18 @@ export class SessionManager {
  					candidateForMove && hasPositiveMovedProjectEvidence(breadcrumb.cwdIdentity, resolvedCwd);
  				if (looksLikeMovedProject) {
  					logger.warn("Re-rooting moved session", { from: breadcrumbCwd, to: resolvedCwd });
@@ -1971,7 +1973,7 @@
  						if (continuation) options.onSessionContinuation?.(continuation);
  						return manager;
  					} catch (err) {
-@@ -6029,7 +6290,6 @@
+@@ -6059,7 +6320,6 @@ export class SessionManager {
  							from: breadcrumbCwd,
  							to: resolvedCwd,
  						});
@@ -1992,7 +1994,7 @@
  import { type FsError, hasFsCode, isEnoent } from "@oh-my-pi/pi-utils/fs-error";
  import * as logger from "@oh-my-pi/pi-utils/logger";
  import { popLoopPhase, pushLoopPhase, withLoopPhase } from "@oh-my-pi/pi-utils/loop-phase";
-@@ -256,13 +258,14 @@
+@@ -256,13 +258,14 @@ export interface SessionStorage {
  	 * caller's appends would land in that session's journal; `SessionManager`
  	 * then moves its session to a sibling instead of writing that file.
  	 * File storage registers managed writers for move notifications and refuses
@@ -2010,7 +2012,7 @@
  	): (() => void) | null;
  	/** Refresh a held writer's location (including a draft without a journal) in the move broker. */
  	updateSessionOwner?(
-@@ -593,6 +596,53 @@
+@@ -593,6 +596,53 @@ function acquirePublishLease(profile: string, target: string, managed = false):
  	return lease;
  }
  
@@ -2064,7 +2066,7 @@
  function withPublishLease<T>(profile: string, target: string, operation: () => T): T {
  	const lease = acquirePublishLease(profile, target);
  	try {
-@@ -1095,10 +1145,12 @@
+@@ -1095,10 +1145,12 @@ export class FileSessionStorage implements SessionStorage {
  	claimSession(
  		sessionId: string,
  		sessionPath: string,
@@ -2078,7 +2080,7 @@
  		const lease = claimLease(this.profile ?? getSessionsDir(), `session:${sessionId}`, {
  			share: true,
  			managed: options?.managed,
-@@ -1109,7 +1161,38 @@
+@@ -1109,7 +1161,38 @@ export class FileSessionStorage implements SessionStorage {
  				directories: options?.draftDirectories,
  			},
  		});
@@ -2118,7 +2120,7 @@
  	}
  
  	updateSessionOwner(
-@@ -1131,7 +1214,12 @@
+@@ -1131,7 +1214,12 @@ export class FileSessionStorage implements SessionStorage {
  		const profile = this.profile ?? getSessionsDir();
  		if (sessionId === undefined || localLeaseHeld(profile, `session:${sessionId}`)) return false;
  		const { held, unknown } = probeSessionLeases([sessionId], profile);
@@ -2132,7 +2134,7 @@
  	}
  
  	/**
-@@ -1170,20 +1258,16 @@
+@@ -1170,20 +1258,16 @@ export class FileSessionStorage implements SessionStorage {
  		// Read the id while the transcript is still here. Rows are purged only
  		// once that transcript is gone, so a failed unlink does not drop
  		// history/stats for a session that is still on disk. A transcript that
@@ -2231,7 +2233,7 @@
   * from, and a copy whose latest marker says it moved away is stale — resuming
   * it forks instead of continuing it ({@link forkIfMovedAway}).
   */
-@@ -21,15 +21,11 @@
+@@ -21,15 +21,11 @@ import {
  	isEnotdir,
  	isRecord,
  	logger,
@@ -2247,7 +2249,7 @@
  import { replaceFileAtomically } from "../utils/atomic-file";
  import { BLOB_HASH_RE, BlobStore } from "./blob-store";
  import type { FileEntry, SessionEntry, SessionHeader } from "./session-entries";
-@@ -37,13 +33,12 @@
+@@ -37,13 +33,12 @@ import { findSessionFiles } from "./session-listing";
  import { loadEntriesFromFile, parseSessionContent, readSessionHeaderId } from "./session-loader";
  import { SessionManager } from "./session-manager";
  import { FileSessionStorage } from "./session-storage";
@@ -2263,7 +2265,7 @@
  /** `manifest.json` of a session archive. */
  export interface SessionArchiveManifest {
  	/** Archive format version ({@link SESSION_ARCHIVE_VERSION}). */
-@@ -56,17 +51,6 @@
+@@ -56,17 +51,6 @@ export interface SessionArchiveManifest {
  	omp: string;
  }
  
@@ -2281,7 +2283,7 @@
  /** User-facing failure of a pack, unpack, or move marker: missing input, bad archive, live owner. */
  export class SessionTransferError extends Error {
  	constructor(message: string) {
-@@ -125,53 +109,6 @@
+@@ -125,53 +109,6 @@ function isBodyEntry(entry: FileEntry): entry is SessionEntry {
  	return entry.type !== "session";
  }
  
@@ -2335,7 +2337,7 @@
  async function requireFile(file: string, what: string): Promise<void> {
  	let stat: fs.Stats;
  	try {
-@@ -203,12 +140,11 @@
+@@ -203,12 +140,11 @@ async function requireSessionId(file: string): Promise<string> {
  }
  
  /**
@@ -2352,7 +2354,7 @@
  	if (!release) {
  		throw new SessionTransferError(
  			`Cannot ${action} ${file}: another live omp process writes this session. Exit it first. Nothing was changed.`,
-@@ -497,13 +433,15 @@
+@@ -497,13 +433,15 @@ interface AsidePath {
  }
  
  async function restoreAside(aside: readonly AsidePath[]): Promise<void> {
@@ -2369,7 +2371,7 @@
  }
  
  /** Rename session files and their artifacts directories to sibling backups, all or nothing. */
-@@ -541,22 +479,33 @@
+@@ -541,22 +479,33 @@ async function removeSessionFiles(sessionFile: string): Promise<void> {
  async function placeSession(
  	open: () => Promise<SessionManager>,
  	arrival: SessionTransferDetails,
@@ -2410,7 +2412,7 @@
  	}
  }
  
-@@ -596,38 +545,60 @@
+@@ -596,38 +545,60 @@ export async function unpackSession(archivePath: string, options: UnpackSessionO
  		const stagedFile = staging.join(`${header.timestamp.replace(/[^\w-]/g, "-")}_${id}.jsonl`);
  		await Bun.write(stagedFile, contents.journal);
  		const stagedArtifacts = stagedFile.slice(0, -".jsonl".length);
@@ -2489,7 +2491,7 @@
  				throw error;
  			}
  			for (const { backup } of aside) await fs.promises.rm(backup, { recursive: true, force: true });
-@@ -635,7 +606,7 @@
+@@ -635,7 +606,7 @@ export async function unpackSession(archivePath: string, options: UnpackSessionO
  			logger.info("Unpacked session", { mode, replaced: localCopies, ...placed });
  			return { ...placed, mode };
  		} finally {
@@ -2498,7 +2500,7 @@
  		}
  	} finally {
  		await staging.remove().catch(error => {
-@@ -656,9 +627,10 @@
+@@ -656,9 +627,10 @@ export async function markSessionMoved(sessionFile: string, label: string): Prom
  	const to = label.trim();
  	if (!to) throw new SessionTransferError("The move label must not be empty.");
  	const id = await requireSessionId(target);
@@ -2511,7 +2513,7 @@
  			throwIfMissing: true,
  			suppressBreadcrumb: true,
  		});
-@@ -673,27 +645,13 @@
+@@ -673,27 +645,13 @@ export async function markSessionMoved(sessionFile: string, label: string): Prom
  }
  
  /**
@@ -2549,7 +2551,7 @@
  }
 --- a/pi-coding-agent/src/session/turn-recovery.ts
 +++ b/pi-coding-agent/src/session/turn-recovery.ts
-@@ -14,6 +14,7 @@
+@@ -14,6 +14,7 @@ import type {
  	AssistantRetryRecoveryKind,
  	CodexCompactionContext,
  	Effort,
@@ -2557,7 +2559,7 @@
  	Model,
  	ModelUsageHealth,
  	TextContent,
-@@ -377,7 +378,8 @@
+@@ -392,7 +393,8 @@ export interface TurnRecoveryHost {
  	appendSessionMessage(message: AssistantMessage): void;
  	persistedAssistantEntryId(message: AssistantMessage): string | undefined;
  	sessionMessageAlreadyPersisted(message: AssistantMessage): boolean;
@@ -2567,7 +2569,7 @@
  	/** Edit mode resolved for the active model and settings, captured before a fallback swap. */
  	resolveActiveEditMode(): EditModeSetting;
  	/**
-@@ -923,20 +925,12 @@
+@@ -946,23 +948,12 @@ export class TurnRecovery {
  			model: message.model,
  			provider: message.provider,
  		});
@@ -2576,17 +2578,20 @@
 -			content: [
 -				{
 -					type: "text",
--					text: prompt.render(malformedFunctionCallRetryTemplate, {
--						retryCount: this.#malformedFunctionCallRetryCount,
--						maxRetries: MALFORMED_FUNCTION_CALL_MAX_RETRIES,
--					}),
+-					text: prompt.render(
+-						schemaEnforcementFailure ? schemaEnforcementRetryTemplate : malformedFunctionCallRetryTemplate,
+-						{
+-							retryCount: this.#malformedFunctionCallRetryCount,
+-							maxRetries: MALFORMED_FUNCTION_CALL_MAX_RETRIES,
+-						},
+-					),
 -				},
 -			],
 -			attribution: "agent",
 -			timestamp: Date.now(),
 -		});
 +		this.#appendRetryReminder(
-+			prompt.render(malformedFunctionCallRetryTemplate, {
++			prompt.render(schemaEnforcementFailure ? schemaEnforcementRetryTemplate : malformedFunctionCallRetryTemplate, {
 +				retryCount: this.#malformedFunctionCallRetryCount,
 +				maxRetries: MALFORMED_FUNCTION_CALL_MAX_RETRIES,
 +			}),
@@ -2594,7 +2599,7 @@
  		this.#host.scheduleAgentContinue({
  			source: "malformed-function-call-retry",
  			generation: this.#host.promptGeneration(),
-@@ -996,20 +990,12 @@
+@@ -1022,20 +1013,12 @@ export class TurnRecovery {
  			provider: message.provider,
  			errorMessage: message.errorMessage,
  		});
@@ -2621,7 +2626,7 @@
  		this.#host.scheduleAgentContinue({
  			source: "stream-stall-continue",
  			generation: this.#host.promptGeneration(),
-@@ -1038,8 +1024,8 @@
+@@ -1064,8 +1047,8 @@ export class TurnRecovery {
  	 * primary, so callers can re-run the pre-send context-fit check against the
  	 * reverted (possibly smaller) window before issuing the next request.
  	 */
@@ -2632,7 +2637,7 @@
  	}
  
  	/**
-@@ -1444,12 +1430,7 @@
+@@ -1471,12 +1454,7 @@ export class TurnRecovery {
  		// in-memory-only reparent lets the empty stop resurface on reload or after
  		// a mid-retry process kill.
  		await this.#dropAssistantTurnDurably(assistantMessage);
@@ -2646,7 +2651,7 @@
  		logger.info("Empty-stop retry scheduled", {
  			attempt: this.#emptyStopRetryCount,
  			maxAttempts: EMPTY_STOP_MAX_RETRIES,
-@@ -1552,12 +1533,7 @@
+@@ -1579,12 +1557,7 @@ export class TurnRecovery {
  			return false;
  		}
  
@@ -2660,7 +2665,7 @@
  		this.#host.scheduleAgentContinue({
  			source: "unexpected-stop-retry",
  			generation: this.#host.promptGeneration(),
-@@ -2513,6 +2489,11 @@
+@@ -2549,6 +2522,11 @@ export class TurnRecovery {
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
  		const sessionId = this.#host.sessionManager.getSessionId();
@@ -2672,7 +2677,7 @@
  		const currentSelector = formatRetryFallbackSelector(currentModel, this.#host.thinkingLevel());
  		let health: ModelUsageHealth;
  		try {
-@@ -2524,7 +2505,7 @@
+@@ -2560,7 +2538,7 @@ export class TurnRecovery {
  				signal,
  			});
  		} catch (error) {
@@ -2681,7 +2686,7 @@
  			logger.debug("Usage-aware runtime preflight failed open", {
  				provider: currentModel.provider,
  				model: currentModel.id,
-@@ -2532,7 +2513,7 @@
+@@ -2568,7 +2546,7 @@ export class TurnRecovery {
  			});
  			return false;
  		}
@@ -2690,7 +2695,7 @@
  		const selectedAccount = health.accounts.find(account => account.selected);
  		if (health.state === "healthy") {
  			// A healthy sibling does not end the selected account's reserve episode.
-@@ -2567,7 +2548,7 @@
+@@ -2603,7 +2581,7 @@ export class TurnRecovery {
  		}
  		if (!cfgRetryModelFallback.get(this.#host.settings) || this.#host.modelFallbackDisabled?.()) return false;
  
@@ -2699,7 +2704,7 @@
  		if (!fallback) return false;
  
  		let shouldFallback = health.state === "depleted" || reservePolicy === "auto" || !confirmer;
-@@ -2587,18 +2568,14 @@
+@@ -2623,18 +2601,14 @@ export class TurnRecovery {
  				},
  				signal,
  			);
@@ -2720,7 +2725,7 @@
  		this.#usageReserveApproval = undefined;
  		return this.applyRetryFallbackCandidate(fallback.role, fallback.selector, currentSelector, {
  			pinFallback: true,
-@@ -2621,7 +2598,11 @@
+@@ -2657,7 +2631,11 @@ export class TurnRecovery {
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
  		const currentSelector = formatRetryFallbackSelector(currentModel, this.#host.thinkingLevel());
@@ -2733,7 +2738,7 @@
  		if (!fallback) return false;
  		return this.applyRetryFallbackCandidate(fallback.role, fallback.selector, currentSelector, {
  			apiKey: fallback.apiKey,
-@@ -2635,8 +2616,10 @@
+@@ -2671,8 +2649,10 @@ export class TurnRecovery {
  		currentSelector: string,
  		currentModel: Model,
  		signal: AbortSignal,
@@ -2745,7 +2750,7 @@
  		for (const role of this.retryFallbackChainKeys(currentSelector, currentModel)) {
  			for (const candidate of this.findRetryFallbackCandidates(role, currentSelector, currentModel)) {
  				if (this.isRetryFallbackSelectorSuppressed(candidate)) continue;
-@@ -2739,6 +2722,10 @@
+@@ -2775,6 +2755,10 @@ export class TurnRecovery {
  		currentSelector: string,
  		options: { pinFallback?: boolean; apiKey?: string; signal?: AbortSignal; cause: RetryFallbackCause },
  	): Promise<boolean> {
@@ -2756,7 +2761,7 @@
  		const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
  		const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
  		if (!candidate) {
-@@ -2748,10 +2735,10 @@
+@@ -2784,10 +2768,10 @@ export class TurnRecovery {
  		const apiKey =
  			options.apiKey ??
  			(await this.#host.modelRegistry.getApiKey(candidate, this.#host.sessionId(), { signal: options.signal }));
@@ -2768,7 +2773,7 @@
  
  		// Capture the configured selector (auto-aware) so a fallback chain preserves
  		// `auto` instead of collapsing it to the level it resolved to this turn.
-@@ -2769,52 +2756,38 @@
+@@ -2805,52 +2789,38 @@ export class TurnRecovery {
  						this.#host.thinkingLevelCeiling(candidate),
  					);
  		const candidateSelector = formatModelStringWithRouting(candidate);
@@ -2846,7 +2851,7 @@
  		await this.#host.emitSessionEvent({
  			type: "retry_fallback_applied",
  			from: currentSelector,
-@@ -2822,7 +2795,7 @@
+@@ -2858,7 +2828,7 @@ export class TurnRecovery {
  			role,
  			reason: describeFallbackCause(options.cause),
  		});
@@ -2855,7 +2860,7 @@
  	}
  
  	async #tryRetryModelFallback(
-@@ -3099,21 +3072,29 @@
+@@ -3183,21 +3153,29 @@ export class TurnRecovery {
  	async #tryFireworksFastFallback(currentSelector: string, failedMessage: AssistantMessage): Promise<boolean> {
  		const model = this.#activeFireworksFastModel();
  		if (!model) return false;
@@ -2892,7 +2897,7 @@
  		await this.#host.emitSessionEvent({
  			type: "retry_fallback_applied",
  			from: currentSelector,
-@@ -3125,10 +3106,11 @@
+@@ -3209,10 +3187,11 @@ export class TurnRecovery {
  					? `${describeFallbackCause(cause)?.replace(/\.?$/, ".")} Retrying on the Standard tier.`
  					: "Request rejected by the Fast tier. Retrying on the Standard tier.",
  		});
@@ -2906,7 +2911,7 @@
  		const active = this.#activeRetryFallback;
  		if (!active) return false;
  		if (active.pinned) return false;
-@@ -3168,6 +3150,7 @@
+@@ -3252,6 +3231,7 @@ export class TurnRecovery {
  		if (cfgOffline.get(this.#host.settings) && primaryModel.provider !== currentModel.provider) return false;
  		// The run's abort cancels the lookup; a lookup it rejects ends the turn as that abort.
  		const apiKey = await this.#host.modelRegistry.getApiKey(primaryModel, this.#host.sessionId(), { signal });
@@ -2914,7 +2919,7 @@
  		if (!apiKey) return false;
  		// The lookup awaited: an abort, or an explicit model choice since then wins.
  		if (signal?.aborted || this.#activeRetryFallback !== active || this.#host.model() !== currentModel) {
-@@ -3178,17 +3161,18 @@
+@@ -3262,17 +3242,18 @@ export class TurnRecovery {
  		const thinkingToApply =
  			currentThinkingLevel === lastAppliedFallbackThinkingLevel ? originalThinkingLevel : currentThinkingLevel;
  		const primarySelector = formatModelStringWithRouting(primaryModel);
@@ -2942,7 +2947,7 @@
  		return true;
  	}
  
-@@ -4019,6 +4003,25 @@
+@@ -4118,6 +4099,25 @@ export class TurnRecovery {
  		);
  	}
  
@@ -2970,7 +2975,7 @@
  		maxRetries: number,
 --- a/pi-coding-agent/src/thinking/levels.ts
 +++ b/pi-coding-agent/src/thinking/levels.ts
-@@ -185,8 +185,9 @@
+@@ -194,8 +194,9 @@ export function concreteThinkingLevel(level: ConfiguredThinkingLevel | undefined
  /**
   * Selector a new session on `model` starts with when neither the launch nor a
   * restored session pins one: the default role's explicit selector, then the
@@ -2982,7 +2987,7 @@
   */
  export function newSessionThinkingLevel(
  	model: Model | undefined,
-@@ -194,8 +195,9 @@
+@@ -203,8 +204,9 @@ export function newSessionThinkingLevel(
  	configuredDefault: ConfiguredThinkingLevel | undefined,
  ): ConfiguredThinkingLevel | undefined {
  	if (roleLevel !== undefined) return roleLevel;

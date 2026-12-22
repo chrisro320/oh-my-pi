@@ -8,7 +8,7 @@
  import type { ClientUsageReportRequest, ClientUsageReportResponse, ClientUsageSummaryResponse, CredentialBlockDeleteRequest, CredentialBlockRequest, CredentialBlockResponse, CredentialBlocksDeleteResponse, CredentialDisableResponse, CredentialRefreshResponse, CredentialUploadResponse, HealthzResponse, SnapshotResponse, SnapshotStreamEvent, UsageHistoryResponse, UsageResponse, UsageStaleResponse } from "./types.js";
  export interface AuthBrokerClientOptions {
      /** Base URL (e.g. `https://broker.tailnet:8765`). Trailing slashes are trimmed. */
-@@ -61,11 +62,17 @@
+@@ -61,11 +62,17 @@ export declare class AuthBrokerClient {
      /**
       * Fetch broker usage, optionally for one provider, with a timeout sized
       * for serialized same-provider account probes.
@@ -28,7 +28,7 @@
      fetchUsageHistory(query?: {
 --- a/pi-ai/dist/types/auth-broker/hybrid-store.d.ts
 +++ b/pi-ai/dist/types/auth-broker/hybrid-store.d.ts
-@@ -78,7 +78,10 @@
+@@ -78,7 +78,10 @@ export declare class HybridAuthCredentialStore implements AuthCredentialStore, C
          signal?: AbortSignal;
      }): Promise<boolean>;
      localUsageProviders(): ReadonlySet<Provider>;
@@ -42,7 +42,7 @@
      ingestUsageReport(provider: Provider, credential: OAuthCredential, report: UsageReport): boolean;
 --- a/pi-ai/dist/types/auth-broker/remote-store.d.ts
 +++ b/pi-ai/dist/types/auth-broker/remote-store.d.ts
-@@ -163,8 +163,15 @@
+@@ -163,8 +163,15 @@ export declare class RemoteAuthCredentialStore implements AuthCredentialStore {
       * Store-level hook consumed by `AuthStorage.usage.reports()` — proxies
       * to the broker's `/v1/usage` endpoint. Shared per-credential caches and
       * cooldowns keep separate clients from multiplying provider probes.
@@ -61,7 +61,7 @@
       * provider-scoped broker `/v1/usage` once and serves that provider's callers
 --- a/pi-ai/dist/types/auth/store.d.ts
 +++ b/pi-ai/dist/types/auth/store.d.ts
-@@ -177,9 +177,17 @@
+@@ -177,9 +177,17 @@ export interface CredentialUpstream {
       *
       * Precedence: `AuthStorageOptions.fetchUsageReports` > this hook > local fan-out.
       *
@@ -82,7 +82,7 @@
       * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/dist/types/auth/types.d.ts
 +++ b/pi-ai/dist/types/auth/types.d.ts
-@@ -1291,11 +1291,22 @@
+@@ -1300,11 +1300,22 @@ export interface UsageHeaderIngestOptions {
  }
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -108,7 +108,7 @@
      }): Promise<UsageReport[] | null>;
 --- a/pi-ai/dist/types/auth/usage-cache.d.ts
 +++ b/pi-ai/dist/types/auth/usage-cache.d.ts
-@@ -51,6 +51,8 @@
+@@ -51,6 +51,8 @@ export type SpentReset = {
      cleared?: readonly string[];
      spentAt?: number;
  };
@@ -129,7 +129,7 @@
  import type {
  	ClientUsageReportRequest,
  	ClientUsageReportResponse,
-@@ -297,9 +299,19 @@
+@@ -297,9 +299,19 @@ export class AuthBrokerClient {
  	/**
  	 * Fetch broker usage, optionally for one provider, with a timeout sized
  	 * for serialized same-provider account probes.
@@ -150,7 +150,7 @@
  	): Promise<UsageResponse> {
  		const requestedAccountCount = options.maxAccountsPerProvider;
  		const accountCount =
-@@ -308,8 +320,14 @@
+@@ -308,8 +320,14 @@ export class AuthBrokerClient {
  				: 1;
  		const perAccountTimeoutMs = Math.max(DEFAULT_TIMEOUT_MS, this.#timeoutMs);
  		const timeoutMs = perAccountTimeoutMs * (accountCount + 1);
@@ -169,7 +169,7 @@
  			timeoutMs,
 --- a/pi-ai/src/auth-broker/hybrid-store.ts
 +++ b/pi-ai/src/auth-broker/hybrid-store.ts
-@@ -349,9 +349,13 @@
+@@ -349,9 +349,13 @@ export class HybridAuthCredentialStore implements AuthCredentialStore, Credentia
  		return this.#localProviders;
  	}
  
@@ -188,7 +188,7 @@
  
 --- a/pi-ai/src/auth-broker/remote-store.ts
 +++ b/pi-ai/src/auth-broker/remote-store.ts
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,7 @@ import * as os from "node:os";
  import { getAppName, getInstallId, logger, postmortem } from "@oh-my-pi/pi-utils";
  import { credentialDataMatches } from "../auth/sqlite-credential-store";
  import type { AuthCredentialStore } from "../auth/store";
@@ -196,7 +196,7 @@
  import {
  	type AuthCredential,
  	type AuthCredentialSnapshotEntry,
-@@ -133,6 +134,13 @@
+@@ -133,6 +134,13 @@ const BACKGROUND_IDLE_MS = 20_000;
  /** Longest a process exit waits for the final observed-usage report to reach the broker. */
  const OBSERVED_USAGE_EXIT_FLUSH_MS = 2_000;
  
@@ -210,7 +210,7 @@
  function toCredentialBlockSnapshot(block: StoredCredentialBlock): CredentialBlockSnapshot {
  	return {
  		providerKey: block.providerKey,
-@@ -352,11 +360,14 @@
+@@ -352,11 +360,14 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  	#activityWakeup: PromiseWithResolvers<void> | null = null;
  	#cache: Map<string, CacheEntry> = new Map();
  	#cacheCharacters = 0;
@@ -229,7 +229,7 @@
  	#credentialBlockReconcileAfter: Map<string, number> = new Map();
  	/** Exact deleted rows suppressed until their old deadline, including snapshots racing the DELETE acknowledgement. */
  	#deletedCredentialBlocks: Map<string, CredentialBlockSnapshot> = new Map();
-@@ -1369,12 +1380,14 @@
+@@ -1369,12 +1380,14 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  			this.#usageKnown.clear();
  			return;
  		}
@@ -250,7 +250,7 @@
  			});
  		}
  	}
-@@ -1383,8 +1396,8 @@
+@@ -1383,8 +1396,8 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  		// Snapshot/block updates invalidate quota evidence, not a failed broker
  		// connection's cooldown. Keep the flight too: its completion will queue
  		// one current-generation successor instead of overlapping broker calls.
@@ -261,7 +261,7 @@
  		}
  		this.#usageCacheEpoch += 1;
  	}
-@@ -1456,13 +1469,27 @@
+@@ -1456,13 +1469,27 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  	 * Store-level hook consumed by `AuthStorage.usage.reports()` — proxies
  	 * to the broker's `/v1/usage` endpoint. Shared per-credential caches and
  	 * cooldowns keep separate clients from multiplying provider probes.
@@ -292,7 +292,7 @@
  	}
  
  	/**
-@@ -1479,8 +1506,9 @@
+@@ -1479,8 +1506,9 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  		credential: OAuthCredential,
  		signal?: AbortSignal,
  	): Promise<UsageReport | null> {
@@ -303,7 +303,7 @@
  		return this.#credentialUsage(provider, credential, reports);
  	}
  
-@@ -1491,9 +1519,11 @@
+@@ -1491,9 +1519,11 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  	 */
  	knownUsageReport(provider: Provider, credential: OAuthCredential): UsageReport | null {
  		this.#noteActivity();
@@ -318,7 +318,7 @@
  		return this.#credentialUsage(provider, credential, newest?.reports ?? null);
  	}
  
-@@ -1614,20 +1644,22 @@
+@@ -1614,20 +1644,22 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  		else this.#brokerUsageAccountCounts.set(provider, count - 1);
  	}
  
@@ -348,7 +348,7 @@
  		// Prefer the newest successful coverage over a failed fetch in another scope.
  		if (
  			aggregate &&
-@@ -1638,36 +1670,37 @@
+@@ -1638,36 +1670,37 @@ export class RemoteAuthCredentialStore implements AuthCredentialStore {
  			cached = aggregate;
  		}
  		if (cached) return Promise.resolve(cached.reports);
@@ -399,7 +399,7 @@
  
 --- a/pi-ai/src/auth-broker/server.ts
 +++ b/pi-ai/src/auth-broker/server.ts
-@@ -14,6 +14,7 @@
+@@ -14,6 +14,7 @@ import { type Type, type } from "@oh-my-pi/omptype";
  import { authPolicyFor } from "@oh-my-pi/pi-catalog/compat/auth";
  import { logger } from "@oh-my-pi/pi-utils";
  import type { AuthCredentialSnapshotEntry, AuthStorage, StoredCredentialBlock } from "../auth-storage";
@@ -407,7 +407,7 @@
  import { parseBind } from "../utils/parse-bind";
  import { resolvePeer } from "../utils/resolve-peer";
  import { AuthBrokerRefresher, type AuthBrokerRefresherSchedule } from "./refresher";
-@@ -892,11 +893,15 @@
+@@ -892,11 +893,15 @@ export function startAuthBroker(opts: AuthBrokerServerOptions): AuthBrokerServer
  						// per-caller cancel without touching the shared upstream fetch.
  						// Credential selection only needs its own provider. Do not hold
  						// that request behind unrelated providers' cold usage probes.
@@ -427,7 +427,7 @@
  							if (authPolicyFor(report.provider)?.deviceBound) continue;
 --- a/pi-ai/src/auth/store.ts
 +++ b/pi-ai/src/auth/store.ts
-@@ -212,9 +212,14 @@
+@@ -212,9 +212,14 @@ export interface CredentialUpstream {
  	 *
  	 * Precedence: `AuthStorageOptions.fetchUsageReports` > this hook > local fan-out.
  	 *
@@ -445,7 +445,7 @@
  	 * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/src/auth/types.ts
 +++ b/pi-ai/src/auth/types.ts
-@@ -1399,11 +1399,22 @@
+@@ -1409,11 +1409,22 @@ export interface UsageHeaderIngestOptions {
  
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -471,7 +471,7 @@
  	}): Promise<UsageReport[] | null>;
 --- a/pi-ai/src/auth/usage-cache.ts
 +++ b/pi-ai/src/auth/usage-cache.ts
-@@ -60,6 +60,13 @@
+@@ -60,6 +60,13 @@ export type UsageCacheEntry<T> = { value: T; expiresAt: number; refreshNotBefore
   */
  export type SpentReset = { credentialId?: number; cleared?: readonly string[]; spentAt?: number };
  
@@ -487,7 +487,7 @@
  		const parsed = JSON.parse(raw) as { value?: T; expiresAt?: unknown; refreshNotBefore?: unknown };
 --- a/pi-ai/src/auth/usage.ts
 +++ b/pi-ai/src/auth/usage.ts
-@@ -33,6 +33,7 @@
+@@ -34,6 +34,7 @@ import type { CredentialBlocks } from "./blocks";
  import type { KeyOverrides } from "./cascade";
  import {
  	buildUsageCredential,
@@ -495,7 +495,7 @@
  	oauthUsageRequest,
  	USAGE_FAILURE_BACKOFF_MS,
  	USAGE_HEADER_INGEST_INTERVAL_MS,
-@@ -1163,8 +1164,14 @@
+@@ -1177,8 +1178,14 @@ export class UsageService implements UsageApi {
  	 * blocks say ({@link blockUsageReports}).
  	 */
  	async reports(options?: UsageReportsOptions): Promise<UsageReport[] | null> {
@@ -512,7 +512,7 @@
  		return derived.length === 0 ? reports : [...(reports ?? []), ...derived];
  	}
  
-@@ -1172,12 +1179,12 @@
+@@ -1186,12 +1193,12 @@ export class UsageService implements UsageApi {
  	 * Block-derived reports for stored providers with no usage provider. A
  	 * provider already in `reports` is skipped: a broker derives its own.
  	 */
@@ -527,7 +527,7 @@
  				continue;
  			const blocks = this.#deps.blocks.usageLimitBlocks(provider);
  			derived.push(...blockUsageReports(provider, this.#deps.pool.entries(provider), blocks, nowMs));
-@@ -1185,7 +1192,8 @@
+@@ -1199,7 +1206,8 @@ export class UsageService implements UsageApi {
  		return derived;
  	}
  
@@ -537,7 +537,7 @@
  		// The broker owns its providers' reports; runtime providers registered
  		// only in this process still need local per-credential probes.
  		const storeOverride = this.#deps.store.fetchUsageReports?.bind(this.#deps.store);
-@@ -1194,22 +1202,21 @@
+@@ -1208,22 +1216,21 @@ export class UsageService implements UsageApi {
  			// dispatch + credential selection) coalesce into one upstream call.
  			// Each caller's `signal` only cancels THAT caller's await; the
  			// shared upstream fetch runs to completion so peers aren't punished.
@@ -565,7 +565,7 @@
  			if (reports) this.#deps.blocks.reconcileReports(reports);
  			// Logins the store lends rather than holds get a local probe beside the broker's reports.
  			const uncovered = this.#uncoveredUsageRequests(options);
-@@ -1230,7 +1237,7 @@
+@@ -1244,7 +1251,7 @@ export class UsageService implements UsageApi {
  			);
  			const localProviders = new Set<Provider>();
  			for (const provider of ownLocal) {
@@ -574,7 +574,7 @@
  				if (!brokerProviders.has(provider)) localProviders.add(provider);
  			}
  			if (localProviders.size === 0) return combined;
-@@ -1241,10 +1248,7 @@
+@@ -1255,10 +1262,7 @@ export class UsageService implements UsageApi {
  			const unprobed = (report: UsageReport) => !probed.has(report.provider);
  			return [...reports.filter(unprobed), ...lent.filter(unprobed), ...localReports];
  		}
@@ -596,7 +596,7 @@
  import type { JobWidgetEntry } from "../../../tools/details/job-widget.js";
  import type { CompactionBoundaries } from "../../../session/context-usage.js";
  import type { StatusLineSettings, StatusResetExpiry } from "./types.js";
-@@ -212,7 +212,7 @@
+@@ -212,7 +212,7 @@ export interface StatusLineHost<TSession extends StatusLineSession = StatusLineS
      /** Usage refresh interval in milliseconds (`usage.refreshInterval`); `null` when polling is off. */
      usageRefreshIntervalMs(): number | null;
      canFetchUsageReports(session: TSession): boolean;
@@ -616,7 +616,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { JobWidgetEntry } from "../tools/details/job-widget.js";
-@@ -361,8 +361,8 @@
+@@ -365,8 +365,8 @@ export interface AgentViewSession extends AgentSessionHandle {
      getAdvisorCost(): number;
      /** Whether advisors bill through a subscription. */
      isAdvisorUsingSubscription(): boolean;
@@ -638,7 +638,7 @@
  import { type Effort } from "@oh-my-pi/pi-ai";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
  import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
-@@ -2158,7 +2158,7 @@
+@@ -2164,7 +2164,7 @@ export declare class AgentSession implements SettingsScope, AgentViewSession {
       * a value computed mid-turn cannot persist after the turn ends/aborts.
       */
      get contextUsageRevision(): number;
@@ -658,7 +658,7 @@
  import { type ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { JobWidgetEntry } from "../tools/details/job-widget.js";
-@@ -184,7 +184,7 @@
+@@ -182,7 +182,7 @@ export declare class RemoteAgentSession implements AgentViewSession {
      getGoalModeState(): GoalModeState | undefined;
      getAdvisorCost(): number;
      isAdvisorUsingSubscription(): boolean;
@@ -669,7 +669,7 @@
      }): AsyncJobSnapshot | null;
 --- a/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
 +++ b/pi-coding-agent/dist/types/thread/services/auth-protocol.d.ts
-@@ -48,6 +48,8 @@
+@@ -48,6 +48,8 @@ export type AuthAvailabilityTable = Record<string, ProviderAuthAvailability>;
  export interface WireUsageReportsOptions {
      provider?: Provider;
      background?: boolean;
@@ -689,7 +689,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils.js";
  import type { IrcMessage } from "../irc/irc-types.js";
  import type { TodoPhase } from "../tools/details/todo.js";
-@@ -326,7 +326,7 @@
+@@ -324,7 +324,7 @@ export type SessionHostProtocol = {
          direction?: "forward" | "backward"
      ], RoleModelCycleResult | undefined>;
      applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
@@ -700,7 +700,7 @@
      enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
 --- a/pi-coding-agent/src/modes/interactive/status-line.ts
 +++ b/pi-coding-agent/src/modes/interactive/status-line.ts
-@@ -51,8 +51,10 @@
+@@ -51,8 +51,10 @@ import { codexResetSnapshot, quotaFromReports } from "./status-quota";
  
  /** Least time between the starts of two git/jj reads asked for by run starts, turn ends and user commands. */
  const VCS_READ_INTERVAL_MS = 5_000;
@@ -713,7 +713,7 @@
  /** First usage fetch waits this long so startup paints first. */
  const USAGE_START_DELAY_MS = 1_500;
  const USAGE_TIMEOUT_MS = 2_000;
-@@ -193,6 +195,7 @@
+@@ -193,6 +195,7 @@ export class SessionStatusLine implements StatusLineModel {
  	#usageAfterTurn = false;
  	/** Timestamp of the failed turn the last forced usage refresh answered. */
  	#usageFailedAt: number | undefined;
@@ -721,7 +721,7 @@
  	#usageInFlight = false;
  	#usageTimer: NodeJS.Timeout | undefined;
  	/** Fires {@link #usagePoll} one refresh interval after a fetch, so an idle session's quota stays current. */
-@@ -1010,14 +1013,36 @@
+@@ -1013,14 +1016,36 @@ export class SessionStatusLine implements StatusLineModel {
  			this.#usageFetchedAt = 0;
  			if (this.#quota.peek() !== undefined) queueMicrotask(() => this.#quota.set(undefined));
  		}
@@ -762,7 +762,7 @@
  		this.#usageInFlight = true;
  		this.#usageTimer = setTimeout(
  			() => void this.#fetchUsage(session, key, { provider, modelId, identity }),
-@@ -1056,7 +1081,7 @@
+@@ -1059,7 +1084,7 @@ export class SessionStatusLine implements StatusLineModel {
  		try {
  			const background = !this.#usageAfterTurn;
  			this.#usageAfterTurn = false;
@@ -773,7 +773,7 @@
  			this.#usageApplied = sequence;
 --- a/pi-coding-agent/src/modes/status-line-host.ts
 +++ b/pi-coding-agent/src/modes/status-line-host.ts
-@@ -59,8 +59,9 @@
+@@ -59,8 +59,9 @@ export const statusLineHost: StatusLineHost<StatusLineHostSession> = {
  		sessionActiveAccount(session.modelRegistry?.authStorage, provider, session.sessionId),
  	usageRefreshIntervalMs: () => usageRefreshIntervalMs(settings),
  	canFetchUsageReports: session => typeof session.fetchUsageReports === "function",
@@ -795,7 +795,7 @@
  import type { JobWidgetEntry } from "../../../tools/details/job-widget";
  import type { CompactionBoundaries } from "../../../session/context-usage";
  import type { StatusLineSettings, StatusResetExpiry } from "./types";
-@@ -169,7 +169,12 @@
+@@ -169,7 +169,12 @@ export interface StatusLineHost<TSession extends StatusLineSession = StatusLineS
  	/** Usage refresh interval in milliseconds (`usage.refreshInterval`); `null` when polling is off. */
  	usageRefreshIntervalMs(): number | null;
  	canFetchUsageReports(session: TSession): boolean;
@@ -820,7 +820,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
  import type { JobWidgetEntry } from "../tools/details/job-widget";
-@@ -393,8 +393,8 @@
+@@ -400,8 +400,8 @@ export interface AgentViewSession extends AgentSessionHandle {
  	getAdvisorCost(): number;
  	/** Whether advisors bill through a subscription. */
  	isAdvisorUsingSubscription(): boolean;
@@ -833,7 +833,7 @@
  	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -71,6 +71,7 @@
+@@ -72,6 +72,7 @@ import type {
  	MessageAttribution,
  	Model,
  	OAuthAccountIdentity,
@@ -841,7 +841,7 @@
  	ProviderLatch,
  	ProviderResponseMetadata,
  	ProviderSessionState,
-@@ -19142,23 +19143,39 @@
+@@ -19285,23 +19286,39 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return this.#stats.revision;
  	}
  
@@ -892,7 +892,7 @@
  	/** The newest usage snapshot, available without a network call. */
  	get cachedUsageReports(): UsageReport[] | undefined {
  		return this.#usageReports;
-@@ -19718,14 +19735,17 @@
+@@ -19861,14 +19878,17 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  	 * Claude finds its candidates in the usage reports' reset inventory first, so a
  	 * sweep with nothing to salvage lists no Claude account.
  	 */
@@ -913,7 +913,7 @@
  		if (!codexEnabled && !claudeEnabled) return;
  		if (coordinator.sweepInFlight || coordinator.inFlightByAccount.size > 0) return;
  		const now = Date.now();
-@@ -19733,7 +19753,9 @@
+@@ -19876,7 +19896,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		coordinator.sweepInFlight = true;
  		coordinator.lastSweepAt = now;
  		coordinator.sweepPromise = (async () => {
@@ -924,7 +924,7 @@
  				try {
  					const statuses = await this.listResetCredits(AbortSignal.timeout(10_000), "openai-codex");
  					const effectiveReports = overlayLiveResetCredits(reports, statuses);
-@@ -19776,6 +19798,19 @@
+@@ -19919,6 +19941,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			});
  	}
  
@@ -955,7 +955,7 @@
  import { AUTO_THINKING } from "../thinking/levels";
  import { type ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
-@@ -724,8 +724,8 @@
+@@ -725,8 +725,8 @@ export class RemoteAgentSession implements AgentViewSession {
  		return this.#view.advisorUsingSubscription;
  	}
  
@@ -968,7 +968,7 @@
  	getAsyncJobSnapshot(options?: { recentLimit?: number }): AsyncJobSnapshot | null {
 --- a/pi-coding-agent/src/thread/services/auth-protocol.ts
 +++ b/pi-coding-agent/src/thread/services/auth-protocol.ts
-@@ -132,6 +132,8 @@
+@@ -133,6 +133,8 @@ export type AuthAvailabilityTable = Record<string, ProviderAuthAvailability>;
  export interface WireUsageReportsOptions {
  	provider?: Provider;
  	background?: boolean;
@@ -979,7 +979,7 @@
  }
 --- a/pi-coding-agent/src/thread/services/auth-remote.ts
 +++ b/pi-coding-agent/src/thread/services/auth-remote.ts
-@@ -164,11 +164,12 @@
+@@ -165,11 +165,12 @@ class RemoteAuthAvailability {
  	}
  }
  
@@ -994,7 +994,7 @@
  	return providers;
  }
  
-@@ -177,10 +178,11 @@
+@@ -178,10 +179,11 @@ function baseUrlTable(
  	availability: RemoteAuthAvailability,
  	resolver: ((provider: Provider) => string | undefined) | undefined,
  	extra?: string,
@@ -1007,7 +1007,7 @@
  		const baseUrl = resolver(provider);
  		if (baseUrl !== undefined) table[provider] = baseUrl;
  	}
-@@ -429,8 +431,10 @@
+@@ -430,8 +432,10 @@ export class RemoteUsage
  		return this.#remote.call("usage.reports", {
  			provider: options?.provider,
  			background: options?.background,
@@ -1018,10 +1018,10 @@
 +			baseUrls: baseUrlTable(this.#availability, options?.baseUrlResolver, options?.provider, options?.providers),
  		});
  	}
- 	ingestHeaders(
+ 	ingestHeaders(provider: Provider, headers: Record<string, string>, options?: UsageHeaderIngestOptions): boolean {
 --- a/pi-coding-agent/src/thread/services/auth.ts
 +++ b/pi-coding-agent/src/thread/services/auth.ts
-@@ -279,6 +279,8 @@
+@@ -279,6 +279,8 @@ function serveAuthStorage(state: PeerAuthState): RpcServe<AuthStorage, AuthStora
  			storage.usage.reports({
  				provider: options?.provider,
  				background: options?.background,
@@ -1041,7 +1041,7 @@
  import type { ConfiguredThinkingLevel } from "../utils/render-utils";
  import type { IrcMessage } from "../irc/irc-types";
  import type { TodoPhase } from "../tools/details/todo";
-@@ -463,7 +463,10 @@
+@@ -464,7 +464,10 @@ export type SessionHostProtocol = {
  		RoleModelCycleResult | undefined
  	>;
  	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
@@ -1055,7 +1055,7 @@
  	enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
 --- a/pi-coding-agent/src/thread/session-publisher.ts
 +++ b/pi-coding-agent/src/thread/session-publisher.ts
-@@ -811,8 +811,8 @@
+@@ -811,8 +811,8 @@ export const SESSION_HOST_SERVE: RpcServe<SessionPublisher, SessionHostProtocol>
  			publisher,
  			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }),
  		),

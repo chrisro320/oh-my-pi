@@ -1,18 +1,18 @@
 # omp 補丁台帳（現況）
 
-本文件只描述目前有效的單一計畫：**19.8.3**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
+本文件只描述目前有效的單一計畫：**19.8.9**。支援版本唯一宣告在 `patches/versions.json`（恰一個版本）；`apply.sh` 與其他工具都從該檔解析，未登記版本一律 fail closed（exit 2）。歷史、事故分析、已退役編號與舊 gate 地圖全在封存檔 `patches/.retired/`（入口 [.retired/11-07-PATCHES-history.md](.retired/11-07-PATCHES-history.md)，原檔逐位元保存）。
 
 | 版本 | 計畫 | 能力 | families | 補丁檔 |
 |---|---|---|---|---|
-| 19.8.3 | `.19.8.3-families/plan.tsv` + `manifest.json` | 41（33 本機＋8 上游採用） | 20 | 20 |
+| 19.8.9 | `.19.8.9-families/plan.tsv` + `manifest.json` | 42（34 本機＋8 上游採用） | 21 | 21 |
 
 ## 1. 指令
 
 | 目的 | 指令 |
 |---|---|
-| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.8.3` |
-| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.8.3 --install` |
-| 報告已安裝 release 的狀態（唯讀；repo 內的 `apply.sh` 會檢查已退役的 global 樹） | `OMP_PATCH_VERSION=19.8.3 bash ~/.omp/patches/apply.sh --check` |
+| 一支指令升級（建 runtime → 套補丁 → 連結檢查 → 冒煙 → 核心檢查） | `bash patches/upgrade.sh 19.8.9` |
+| 升級並安裝（prepare → installed smoke → publish） | `bash patches/upgrade.sh 19.8.9 --install` |
+| 報告已安裝 release 的狀態（唯讀；repo 內的 `apply.sh` 會檢查已退役的 global 樹） | `OMP_PATCH_VERSION=19.8.9 bash ~/.omp/patches/apply.sh --check` |
 | 回滾（僅限第一次啟動前，見 DEPLOYMENT-RUNBOOK §5） | `python3 patches/publish-release.py rollback --release <release 路徑>` |
 | 唯讀選單 | `--print-plan`、`--print-capabilities`、`--print-families`、`--print-companions`、`--print-retired-companions` |
 
@@ -20,9 +20,9 @@
 - `apply` 先在 live mirror 上排練整個計畫；任何補丁 fail 時**一次列出全部** failing entries（`PLAN FAIL …`／`CONFLICT`／`MISSING`）並在寫入 node_modules 前退出。
 - `OMP_PATCH_CANDIDATE=1` 表示隔離候選樹：不 stage 正式 companion 目錄（`upgrade.sh` 步驟 c 使用）。其他情況套用前一律驗證 live companion 集合。
 
-## 2. 19.8.3 能力表（41 項：33 本機＋8 上游採用）
+## 2. 19.8.9 能力表（42 項：34 本機＋8 上游採用）
 
-`family patch` 欄是 `patches/.19.8.3-families/` 下的檔名去掉 `-v19.8.3.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
+`family patch` 欄是 `patches/.19.8.9-families/` 下的檔名去掉 `-v19.8.9.patch`；`—` 表示上游已採用、沒有本機補丁。表內數字來自 `apply.sh --print-capabilities` 與 manifest。
 
 | id | 行為 | family patch |
 |---|---|---|
@@ -76,6 +76,8 @@
 2026-12-14 升級 19.6.1：21 個補丁全數 port，無退役、無新增上游採用。與上游新功能合併的取捨：0105 的 provider 範圍與上游 `background`（Google AI Ultra 只在回合結束後查額度）並存，RPC 參數順序為 `signal, background, providers`；0069 的歷史思考強度快照改從上游新增的父 session 狀態表判斷 fork 來源；輸入翻譯沿用上游新增的語音附件；0090 保留上游新版、以 `data` 比對防競寫的 identity key 回填（舊版補丁是整段移除）；預設思考強度仍以模型驗證過的預設蓋過繼承的全域 `auto`，但使用者選的 `persistent` 優先。上游移除 `out://` 後，0104 判斷「中途 `write out://` 已回覆」的分支不再觸發。
 
 2026-12-19 升級 19.8.3（跳過 19.7.x／19.8.0–19.8.2）：20 個補丁 port：14 個在零 fuzz 下套不上，其中 10 個以 19.6.1 原版三方合併解衝突，全部重生後零 fuzz 套用。0108 退役：上游 `mcp.namespaceThreshold`（預設 12）把大型 MCP 伺服器收成單一 `mcp-<server>` 指令，system prompt 與掛載通知都只剩一行；多個小型伺服器合計超過上限時仍會倒灌到 `More commands`，此為上游刻意保留的行為。補丁檔與 `checks/mcp-tool-command-overflow.ts` 移到 `.retired/12-19-19.8.3-mcp-namespaces/`。0113 移除大型伺服器只列名稱與整批卸載收成一行的通知壓縮，保留重新掛載去重。與上游新功能合併的取捨：`family-persistent-prefix-resume` 中以 `advertised_session_agents` 紀錄還原 task／eval 描述的部分改由上游的 committed head（resume 原樣沿用已送出的 system prompt 與工具定義）取代，不再保留；0105 的 provider 集合範圍併入上游新增的 `knownUsageReport` 最後成功值，並補上 hybrid broker store 的新呼叫簽名（19.6.1 版遺漏，broker 模式會退回查全部 provider）；0074 維持固定 2,000px 圖片上限，不採用上游跨過 20 張後才黏住的上限（後者仍會在第 21 張時重編碼一次舊圖）；0094 把上游新增的「最新回合思考被判定修改」丟棄也寫入 resume 紀錄；0090 隨上游移除 Factory Droid 刪掉對應改動，store 的 `refreshOAuthCredential` 回傳型別回到 `OAuthCredentials`（19.6.1 版的型別不一致，執行行為不變）。
+
+2026-12-22 升級 19.8.9（自 19.8.3 直接升級）：21 個補丁 port：15 個逐位元沿用，6 個重生（0090、0105、`family-compaction`、`family-image-budget-snapcompact`、`family-input-translation`、`family-persistent-prefix-resume`），全部零 fuzz 套用；無退役、無新增上游採用，能力數含新加入的 0115。`family-compaction` 的 Codex recovery body 依上游新規則加上 `defuseToolMarkup`。
 
 ## 3. Companions（部署資料，非補丁）
 
