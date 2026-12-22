@@ -1,0 +1,66 @@
+--- a/src/sharpshooter/backend.ts
++++ b/src/sharpshooter/backend.ts
+@@ -38,6 +38,8 @@
+ 
+ /** Release session-owned extraction and scheduler subscriptions. */
+ export function releaseSharpshooterSession(session: AgentSession): void {
++	const prefix = `${session.sessionId}\u0000`;
++	for (const key of injectionSnapshots.keys()) if (key.startsWith(prefix)) injectionSnapshots.delete(key);
+ 	const ownedSession = session as SharpshooterAgentSession;
+ 	const resources = ownedSession[kSharpshooterSessionResources];
+ 	if (!resources) return;
+@@ -74,6 +76,8 @@
+ 	return timestamp ? new Date(timestamp).toISOString() : "never";
+ }
+ 
++const injectionSnapshots = new Map<string, Promise<string | undefined>>();
++
+ export const sharpshooterBackend: MemoryBackend = {
+ 	id: "sharpshooter",
+ 
+@@ -118,19 +122,36 @@
+ 		}
+ 	},
+ 
+-	async buildDeveloperInstructions(agentDir, cwd, settings): Promise<string | undefined> {
+-		const files = await readMemoryFiles(agentDir, cwd);
+-		const populated = files.filter(file => file.content.trim().length > 0);
+-		if (populated.length === 0) return undefined;
+-		const parts = [
+-			"Project decision memory (sharpshooter). These are friction-earned decisions; follow them unless the user overrides.",
+-		];
+-		for (const file of populated) parts.push(`## ${file.name.slice(0, -3)}\n\n${file.content.trim()}`);
+-		return truncateApproxTokens(parts.join("\n\n"), cfgSharpshooterInjectionTokenLimit.get(settings));
++	async buildDeveloperInstructions(agentDir, cwd, settings, session, _taskDepth, sessionManager): Promise<string | undefined> {
++		const sessionId = session?.sessionId ?? sessionManager?.getSessionId();
++		const key = sessionId === undefined ? undefined : `${sessionId}\u0000${sharpshooterBankId(cwd)}`;
++		let pending = key === undefined ? undefined : injectionSnapshots.get(key);
++		if (pending === undefined) {
++			pending = readMemoryFiles(agentDir, cwd).then(files => {
++				const populated = files.filter(file => file.content.trim().length > 0);
++				if (populated.length === 0) return undefined;
++				const parts = [
++					"Project decision memory (sharpshooter). These are friction-earned decisions; follow them unless the user overrides.",
++				];
++				for (const file of populated) parts.push(`## ${file.name.slice(0, -3)}\n\n${file.content.trim()}`);
++				return parts.join("\n\n");
++			});
++			if (key !== undefined) injectionSnapshots.set(key, pending);
++		}
++		let text: string | undefined;
++		try {
++			text = await pending;
++		} catch (error) {
++			if (key !== undefined && injectionSnapshots.get(key) === pending) injectionSnapshots.delete(key);
++			throw error;
++		}
++		return text === undefined ? undefined : truncateApproxTokens(text, cfgSharpshooterInjectionTokenLimit.get(settings));
+ 	},
+ 
+ 	async clear(agentDir, cwd): Promise<void> {
+ 		await rm(sharpshooterBankDir(agentDir, cwd), { recursive: true, force: true });
++		const bank = `\u0000${sharpshooterBankId(cwd)}`;
++		for (const key of injectionSnapshots.keys()) if (key.endsWith(bank)) injectionSnapshots.delete(key);
+ 	},
+ 
+ 	// `model`, `minPromptLength`, and `intervalMinutes` are read per extraction/scheduler

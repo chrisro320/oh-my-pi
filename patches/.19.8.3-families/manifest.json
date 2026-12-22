@@ -504,6 +504,18 @@
       ],
       "patch": ".19.8.3-families/0114-omp-anthropic-tool-wire-name-replay-v19.8.3.patch",
       "sha256": "b0b4550c2b3a9df57988038583b080323fbe5dc7fb039ccc2415a18d6ae93afb"
+    },
+    {
+      "id": "0115-omp-sharpshooter-injection-snapshot",
+      "root": "AGENT",
+      "capabilities": [
+        "0115"
+      ],
+      "paths": [
+        "pi-coding-agent/src/sharpshooter/backend.ts"
+      ],
+      "patch": ".19.8.3-families/0115-omp-sharpshooter-injection-snapshot-v19.8.3.patch",
+      "sha256": "475b4ceceb1b818adbb5279f974f1c8476a5fdbe9eca5bb6ab6bb3eb3ad6149b"
     }
   ],
   "upstream_adoptions": [
