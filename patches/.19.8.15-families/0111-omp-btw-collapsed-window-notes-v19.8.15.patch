@@ -1,0 +1,186 @@
+--- a/src/modes/controllers/btw-controller.ts
++++ b/src/modes/controllers/btw-controller.ts
+@@ -1,4 +1,5 @@
+ import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
++import { getAnthropicCompactionPayload, isTurnStartEntry } from "@oh-my-pi/pi-agent-core/compaction";
+ import type { AssistantMessage, ImageContent, Message } from "@oh-my-pi/pi-ai";
+ import { jsx, type JSXNode, type KeyEvent, type PasteEvent, type Signal, signal, untrack } from "@oh-my-pi/pi-tui";
+ import type { RichTextPart, TspMenuEntry } from "@oh-my-pi/pi-wire";
+@@ -32,6 +33,8 @@
+ 	runBtwTurn,
+ } from "../../session/btw-turn";
+ import { BTW_INJECT_MESSAGE_TYPE } from "../../session/messages";
++import type { CompactionEntry, SessionEntry } from "../../session/session-entries";
++import { isUserRequestEntry } from "../../session/transcript/transcript-entry";
+ import { restoreDetachedDraft } from "../../slash-commands/helpers/draft";
+ import { capturePage } from "../../tools/browser/page-shot";
+ import { actionKey } from "../../ui/keys/hints";
+@@ -53,7 +56,7 @@
+ import { TRUNCATE_LENGTHS } from "../../utils/render-utils";
+ import { replaceTabs } from "../../utils/text-width";
+ import { sideTernExe } from "../../tools/side-tern";
+-import { cfgBtwInject, cfgBtwTernActions, cfgSteeringTarget } from "../settings";
++import { cfgBtwInject, cfgBtwTernActions, cfgDisplayCollapseCompacted, cfgSteeringTarget } from "../settings";
+ import type { InteractiveModeContext } from "../types";
+ import { sanitizeErrorLine } from "../view-model/chrome/error-block";
+ import { feedback } from "../view-model/chrome/status-notice";
+@@ -238,6 +241,56 @@
+ 	return latest.status === "complete" && replaceTabs(latest.answer).trim().length > 0;
+ }
+ 
++interface BtwNoteWindow {
++	entries: readonly SessionEntry[];
++	includes(record: BtwHistoryRecord): boolean;
++}
++
++function visibleBtwBranchSlice(
++	branch: readonly SessionEntry[],
++	collapseCompacted: boolean,
++): { startIndex: number; allowRootNullLeaf: boolean } {
++	if (!collapseCompacted) return { startIndex: 0, allowRootNullLeaf: true };
++	let compactionIdx = -1;
++	let resetBoundaryIdx = -1;
++	for (let i = 0; i < branch.length; i++) {
++		const entry = branch[i];
++		if (entry.type === "compaction") compactionIdx = i;
++		else if (entry.type === "reset_boundary") resetBoundaryIdx = i;
++	}
++	if (resetBoundaryIdx >= 0 && resetBoundaryIdx > compactionIdx) {
++		return { startIndex: resetBoundaryIdx, allowRootNullLeaf: false };
++	}
++	if (compactionIdx >= 0) {
++		const compaction = branch[compactionIdx] as CompactionEntry;
++		const anthropicPayload = getAnthropicCompactionPayload(compaction.preserveData);
++		const firstKeptIdx = branch.findIndex(
++			(entry, index) => index < compactionIdx && entry.id === compaction.firstKeptEntryId,
++		);
++		const snapshotIdx = compaction.providerReplayThroughEntryId
++			? branch.findIndex(entry => entry.id === compaction.providerReplayThroughEntryId)
++			: -1;
++		const retainedStart =
++			firstKeptIdx >= 0
++				? firstKeptIdx
++				: anthropicPayload && compaction.firstKeptEntryId === "" && snapshotIdx >= 0 && snapshotIdx < compactionIdx
++					? snapshotIdx + 1
++					: compactionIdx;
++		let displayStartIdx = retainedStart;
++		if (retainedStart < compactionIdx) {
++			for (let i = retainedStart; i < compactionIdx; i++) {
++				const entry = branch[i];
++				if (isTurnStartEntry(entry) && (entry.type !== "custom_message" || isUserRequestEntry(entry))) {
++					displayStartIdx = i;
++					break;
++				}
++			}
++		}
++		return { startIndex: displayStartIdx, allowRootNullLeaf: displayStartIdx === 0 && compactionIdx > 0 };
++	}
++	return { startIndex: 0, allowRootNullLeaf: true };
++}
++
+ export class BtwController {
+ 	/** Active explicit `/btw` or note follow-up request (independent of mid-turn aside span). */
+ 	#activeBtwRequest: BtwRequest | undefined;
+@@ -1002,7 +1055,15 @@
+ 	}
+ 
+ 	/** Puts cards the current transcript lacks where they were sent. */
+-	#restoreCards(): void {
++	#restoreCards(window?: BtwNoteWindow): void {
++		if (window) {
++			const sessionId = this.#sessionManager.getSessionId();
++			for (const card of new Set([...this.#cards.values(), ...this.#cardOrder.peek()])) {
++				if (card.sessionId !== sessionId || card.focusedAgentId !== this.ctx.focusedAgentId) continue;
++				if (this.#span?.cards.has(card) || window.includes(card.record.peek())) continue;
++				this.#dropCard(card);
++			}
++		}
+ 		const blocks = untrack(this.ctx.shell.transcript.blocks);
+ 		const shown = new Set(blocks);
+ 		const missing = this.#cardOrder.peek().filter(card => !this.#cardShown(card, shown) && this.#returns(card));
+@@ -1015,7 +1076,7 @@
+ 			if (at >= 0) this.#mountCard(card, blocks[at + 1]);
+ 			else {
+ 				// A rebuild replaced the anchor block: the message times place the card then.
+-				anchors ??= this.#messageAnchors(shown);
++				anchors ??= this.#messageAnchors(shown, window?.entries);
+ 				this.#mountCard(card, anchors.find(anchor => anchor.at > card.sentAt)?.block);
+ 			}
+ 		}
+@@ -2135,27 +2196,51 @@
+ 	 * in Tern also restores persisted branch topics folded before the first newer message. Never rejects.
+ 	 */
+ 	async placeNotes(): Promise<void> {
+-		this.#restoreCards();
+-		if (!this.ctx.shell.native()) return;
++		const window = this.ctx.shell.native() ? this.#noteWindow() : undefined;
++		this.#restoreCards(window);
++		if (!window) return;
+ 		if (this.#store && this.#storeKey === this.#viewStoreKey()) {
+ 			this.#storeSession = this.#viewSession;
+-			this.#placeNotes(this.#store);
++			this.#placeNotes(this.#store, window);
+ 			return;
+ 		}
+ 		if (this.#answeringBtw() || this.#startingBtw || this.#transitionCount > 0) return;
+ 		const sessionId = this.#sessionManager.getSessionId();
+ 		try {
+ 			const store = await this.#loadHistory();
+-			if (store === this.#store && sessionId === this.#sessionManager.getSessionId()) this.#placeNotes(store);
++			if (store === this.#store && sessionId === this.#sessionManager.getSessionId()) {
++				this.#placeNotes(store, this.#noteWindow());
++			}
+ 		} catch (error) {
+ 			logger.warn("BTW notes not restored", { error: toError(error).message });
+ 		}
+ 	}
+ 
++	#noteWindow(): BtwNoteWindow {
++		const branch = this.#sessionManager.getBranch();
++		const { startIndex, allowRootNullLeaf } = visibleBtwBranchSlice(
++			branch,
++			cfgDisplayCollapseCompacted.get(this.ctx.settings),
++		);
++		const entries = startIndex === 0 ? branch : branch.slice(startIndex);
++		const onBranch = new Set(entries.map(entry => entry.id));
++		return {
++			entries,
++			includes: record => {
++				if (record.leafId === null ? allowRootNullLeaf : onBranch.has(record.leafId)) return true;
++				const active = this.#requestFor(record.id);
++				return active !== undefined && isRunning(active.record);
++			},
++		};
++	}
++
+ 	/** The `shown` blocks of the view's messages, the one streaming last, in transcript order with when each was created. */
+-	#messageAnchors(shown: ReadonlySet<TranscriptBlock>): { at: number; block: TranscriptBlock }[] {
++	#messageAnchors(
++		shown: ReadonlySet<TranscriptBlock>,
++		branch: readonly SessionEntry[] = this.#sessionManager.getBranch(),
++	): { at: number; block: TranscriptBlock }[] {
+ 		const anchors: { at: number; block: TranscriptBlock }[] = [];
+-		for (const entry of this.#sessionManager.getBranch()) {
++		for (const entry of branch) {
+ 			if (entry.type !== "message") continue;
+ 			const block = this.ctx.transcriptBlocks.get(entry.message);
+ 			if (block && shown.has(block)) anchors.push({ at: entry.message.timestamp, block });
+@@ -2166,15 +2251,14 @@
+ 		return anchors;
+ 	}
+ 
+-	#placeNotes(store: BtwHistoryStore): void {
++	#placeNotes(store: BtwHistoryStore, window: BtwNoteWindow): void {
+ 		const shown = new Set(untrack(this.ctx.shell.transcript.blocks));
+-		const onBranch = new Set(this.#sessionManager.getBranch().map(entry => entry.id));
+-		const anchors = this.#messageAnchors(shown);
++		const anchors = this.#messageAnchors(shown, window.entries);
+ 		const viewSession = this.#viewSession;
+ 		const focusedAgentId = this.ctx.focusedAgentId;
+ 		const inserts: { before: TranscriptBlock | undefined; at: number; card: SideCardView }[] = [];
+ 		for (const record of this.#historyRecords(store)) {
+-			if (record.leafId !== null && !onBranch.has(record.leafId)) continue;
++			if (!window.includes(record)) continue;
+ 			const existing = this.#cards.get(record.id);
+ 			if (existing) {
+ 				existing.session = viewSession;

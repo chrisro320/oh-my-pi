@@ -19,6 +19,7 @@ try {
 	const { createMockModel, registerMockApi } = await import(`${nm}/@oh-my-pi/pi-ai/src/providers/mock.ts`);
 	const { createAgentSession, discoverAuthStorage } = await import(`${nm}/@oh-my-pi/pi-coding-agent/src/sdk.ts`);
 	const { SessionManager } = await import(`${nm}/@oh-my-pi/pi-coding-agent/src/session/session-manager.ts`);
+	const { initializeExtensions } = await import(`${nm}/@oh-my-pi/pi-coding-agent/src/modes/runtime-init.ts`);
 	const { buildSessionContext } = await import(`${nm}/@oh-my-pi/pi-coding-agent/src/session/session-context.ts`);
 	registerMockApi("input-translation-check");
 	const cwd = join(root, "cwd");
@@ -28,11 +29,15 @@ try {
 	authStorage.keys.setRuntime("mock", "test");
 	const model = createMockModel({ responses: [() => ({ content: ["ok"] })] });
 	const manager = SessionManager.create(cwd, join(cwd, "sessions"));
-	let seen: string | undefined;
-	// Stub translator: ordinary input text in, English model text out.
-	const translator = (pi: { on(event: string, handler: (event: { text: string }) => unknown): void }) => {
-		pi.on("prepare_user_input", event => {
+	let seen: string | undefined, entryId: string | undefined;
+	type Input = { text: string; sessionId: string; signal: AbortSignal };
+	const translator = (pi: {
+		on(event: string, handler: (event: Input) => unknown): void;
+		appendEntryPersisted(type: string, data: unknown, options: Input): Promise<string>;
+	}) => {
+		pi.on("prepare_user_input", async event => {
 			seen = event.text;
+			entryId = await pi.appendEntryPersisted("omp-translator", { enabled: true }, event);
 			return { action: "submit", modelText: event.text === original ? "hello" : event.text };
 		});
 	};
@@ -41,6 +46,7 @@ try {
 		disableExtensionDiscovery: true, enableMCP: false, enableLsp: false, skipPythonPreflight: true,
 		extensions: [translator],
 	});
+	await initializeExtensions(session, { reportSendError: assert.fail, reportRuntimeError: assert.fail });
 	const runner = session.extensionRunner;
 	assert.ok(runner, "session must expose an extension runner");
 	const prepared = await runner.emitPrepareUserInput({
@@ -64,6 +70,8 @@ try {
 	assert.ok(file, "session must be file-backed");
 	await manager.flush();
 	const reopened = await SessionManager.open(file);
+	const saved = reopened.getEntries().find(entry => entry.id === entryId);
+	assert.ok(saved?.type === "custom" && saved.customType === "omp-translator" && saved.data.enabled === true);
 	const rebuilt = buildSessionContext(reopened.getEntries(), reopened.getLeafId()).messages.find(
 		message => message.role === "user",
 	);

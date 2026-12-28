@@ -82,7 +82,7 @@
       * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/dist/types/auth/types.d.ts
 +++ b/pi-ai/dist/types/auth/types.d.ts
-@@ -1300,11 +1300,22 @@ export interface UsageHeaderIngestOptions {
+@@ -1312,11 +1312,22 @@
  }
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -105,7 +105,7 @@
 +        providers?: readonly Provider[];
          baseUrlResolver?: (provider: Provider) => string | undefined;
          signal?: AbortSignal;
-     }): Promise<UsageReport[] | null>;
+         /**
 --- a/pi-ai/dist/types/auth/usage-cache.d.ts
 +++ b/pi-ai/dist/types/auth/usage-cache.d.ts
 @@ -51,6 +51,8 @@ export type SpentReset = {
@@ -445,7 +445,7 @@
  	 * `AuthStorage` consults this before its own per-credential upstream fetch
 --- a/pi-ai/src/auth/types.ts
 +++ b/pi-ai/src/auth/types.ts
-@@ -1409,11 +1409,22 @@ export interface UsageHeaderIngestOptions {
+@@ -1421,11 +1421,22 @@
  
  /** Usage reporting, observation, and provider configuration. */
  export interface UsageApi {
@@ -468,7 +468,7 @@
 +		providers?: readonly Provider[];
  		baseUrlResolver?: (provider: Provider) => string | undefined;
  		signal?: AbortSignal;
- 	}): Promise<UsageReport[] | null>;
+ 		/**
 --- a/pi-ai/src/auth/usage-cache.ts
 +++ b/pi-ai/src/auth/usage-cache.ts
 @@ -60,6 +60,13 @@ export type UsageCacheEntry<T> = { value: T; expiresAt: number; refreshNotBefore
@@ -487,7 +487,7 @@
  		const parsed = JSON.parse(raw) as { value?: T; expiresAt?: unknown; refreshNotBefore?: unknown };
 --- a/pi-ai/src/auth/usage.ts
 +++ b/pi-ai/src/auth/usage.ts
-@@ -34,6 +34,7 @@ import type { CredentialBlocks } from "./blocks";
+@@ -34,6 +34,7 @@
  import type { KeyOverrides } from "./cascade";
  import {
  	buildUsageCredential,
@@ -495,7 +495,7 @@
  	oauthUsageRequest,
  	USAGE_FAILURE_BACKOFF_MS,
  	USAGE_HEADER_INGEST_INTERVAL_MS,
-@@ -1177,8 +1178,14 @@ export class UsageService implements UsageApi {
+@@ -1199,8 +1200,14 @@
  	 * blocks say ({@link blockUsageReports}).
  	 */
  	async reports(options?: UsageReportsOptions): Promise<UsageReport[] | null> {
@@ -512,7 +512,7 @@
  		return derived.length === 0 ? reports : [...(reports ?? []), ...derived];
  	}
  
-@@ -1186,12 +1193,12 @@ export class UsageService implements UsageApi {
+@@ -1208,12 +1215,12 @@
  	 * Block-derived reports for stored providers with no usage provider. A
  	 * provider already in `reports` is skipped: a broker derives its own.
  	 */
@@ -527,7 +527,7 @@
  				continue;
  			const blocks = this.#deps.blocks.usageLimitBlocks(provider);
  			derived.push(...blockUsageReports(provider, this.#deps.pool.entries(provider), blocks, nowMs));
-@@ -1199,7 +1206,8 @@ export class UsageService implements UsageApi {
+@@ -1221,7 +1228,8 @@
  		return derived;
  	}
  
@@ -537,7 +537,7 @@
  		// The broker owns its providers' reports; runtime providers registered
  		// only in this process still need local per-credential probes.
  		const storeOverride = this.#deps.store.fetchUsageReports?.bind(this.#deps.store);
-@@ -1208,22 +1216,21 @@ export class UsageService implements UsageApi {
+@@ -1230,13 +1238,14 @@
  			// dispatch + credential selection) coalesce into one upstream call.
  			// Each caller's `signal` only cancels THAT caller's await; the
  			// shared upstream fetch runs to completion so peers aren't punished.
@@ -555,8 +555,9 @@
  					this.#usageReportsInFlight.delete(overrideKey);
  				});
  				this.#usageReportsInFlight.set(overrideKey, shared);
- 			}
+@@ -1244,9 +1253,7 @@
  			const fetched = await raceSignal(shared, options?.signal, "usage fetch aborted");
+ 			if (fetched === null) options?.onStoreFetchFailed?.();
  			const reports =
 -				fetched && options?.provider !== undefined
 -					? fetched.filter(report => report.provider === options.provider)
@@ -565,7 +566,7 @@
  			if (reports) this.#deps.blocks.reconcileReports(reports);
  			// Logins the store lends rather than holds get a local probe beside the broker's reports.
  			const uncovered = this.#uncoveredUsageRequests(options);
-@@ -1244,7 +1251,7 @@ export class UsageService implements UsageApi {
+@@ -1267,7 +1274,7 @@
  			);
  			const localProviders = new Set<Provider>();
  			for (const provider of ownLocal) {
@@ -574,7 +575,7 @@
  				if (!brokerProviders.has(provider)) localProviders.add(provider);
  			}
  			if (localProviders.size === 0) return combined;
-@@ -1255,10 +1262,7 @@ export class UsageService implements UsageApi {
+@@ -1278,10 +1285,7 @@
  			const unprobed = (report: UsageReport) => !probed.has(report.provider);
  			return [...reports.filter(unprobed), ...lent.filter(unprobed), ...localReports];
  		}
@@ -633,12 +634,12 @@
   */
  import { type Agent, type AgentMessage, type AgentState, type AgentTool, type AgentToolContext, type AgentToolResult, type ThinkingLevel, type ToolChoiceDirective, type WireTools } from "@oh-my-pi/pi-agent-core";
  import { type CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
--import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
-+import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, Model, Provider, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
+-import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, ModelDoses, Model, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
++import type { AnthropicFallbackCreditHandle, AssistantMessage, Context, ImageContent, Judge, Message, ModelDoses, Model, Provider, ProviderLatch, ProviderSessionState, ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget, ServiceTier, ServiceTierByFamily, ServiceTierFamily, SimpleStreamOptions, TextContent, UsageReport } from "@oh-my-pi/pi-ai";
  import { type Effort } from "@oh-my-pi/pi-ai";
  import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
  import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
-@@ -2164,7 +2164,7 @@ export declare class AgentSession implements SettingsScope, AgentViewSession {
+@@ -2218,7 +2218,7 @@
       * a value computed mid-turn cannot persist after the turn ends/aborts.
       */
      get contextUsageRevision(): number;
@@ -833,15 +834,15 @@
  	/** Tree of the session's async jobs. */
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -72,6 +72,7 @@ import type {
- 	MessageAttribution,
+@@ -73,6 +73,7 @@
+ 	ModelDoses,
  	Model,
  	OAuthAccountIdentity,
 +	Provider,
  	ProviderLatch,
  	ProviderResponseMetadata,
  	ProviderSessionState,
-@@ -19285,23 +19286,39 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -19692,23 +19693,39 @@
  		return this.#stats.revision;
  	}
  
@@ -892,7 +893,7 @@
  	/** The newest usage snapshot, available without a network call. */
  	get cachedUsageReports(): UsageReport[] | undefined {
  		return this.#usageReports;
-@@ -19861,14 +19878,17 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -20295,14 +20312,17 @@
  	 * Claude finds its candidates in the usage reports' reset inventory first, so a
  	 * sweep with nothing to salvage lists no Claude account.
  	 */
@@ -913,7 +914,7 @@
  		if (!codexEnabled && !claudeEnabled) return;
  		if (coordinator.sweepInFlight || coordinator.inFlightByAccount.size > 0) return;
  		const now = Date.now();
-@@ -19876,7 +19896,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -20310,7 +20330,9 @@
  		coordinator.sweepInFlight = true;
  		coordinator.lastSweepAt = now;
  		coordinator.sweepPromise = (async () => {
@@ -924,7 +925,7 @@
  				try {
  					const statuses = await this.listResetCredits(AbortSignal.timeout(10_000), "openai-codex");
  					const effectiveReports = overlayLiveResetCredits(reports, statuses);
-@@ -19919,6 +19941,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -20353,6 +20375,19 @@
  			});
  	}
  

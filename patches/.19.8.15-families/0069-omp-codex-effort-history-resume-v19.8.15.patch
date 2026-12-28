@@ -30,7 +30,7 @@
  	type OpenAIEffortControlState,
  	planStableOpenAIEffort,
  	resolveOpenAIEffortControlState,
-@@ -761,6 +762,7 @@
+@@ -789,6 +790,7 @@
  	responsesLite: boolean;
  	requestMetadata?: CodexRequestMetadata;
  	transformedBody: RequestBody;
@@ -38,16 +38,20 @@
  	rawRequestDump: RawHttpRequestDump;
  }
  
-@@ -1415,12 +1417,15 @@
- 	context: Context,
- 	options: OpenAICodexResponsesOptions | undefined,
+@@ -1529,16 +1531,19 @@
  ): Promise<CodexRequestContext> {
--	const body = await buildCodexRequestBody(model, context, options, getOpenAIPromptCacheKey(options));
--	return createCodexRequestContext(model, body, options, {
+ 	const responsesLite = resolveCodexResponsesLite(options?.responsesLite);
+ 	const resolvedOptions = options?.responsesLite === responsesLite ? options : { ...options, responsesLite };
+-	const body = await buildCodexRequestBody(model, context, resolvedOptions, getOpenAIPromptCacheKey(options));
 +	const promptCacheKey = getOpenAIPromptCacheKey(options);
-+	const { body, effortControl } = await buildCodexRequestBody(model, context, options, promptCacheKey);
-+	const requestContext = createCodexRequestContext(model, body, options, {
- 		isolateCompactionTransport: true,
++	const { body, effortControl } = await buildCodexRequestBody(model, context, resolvedOptions, promptCacheKey);
+ 	const isSameSessionFork =
+ 		options?.cursorRole === "fork" &&
+ 		(options.parentSessionId === undefined || options.parentSessionId === options.sessionId);
+-	return createCodexRequestContext(model, body, resolvedOptions, {
++	const requestContext = createCodexRequestContext(model, body, resolvedOptions, {
+ 		cursorRole: options?.codexCompaction || isSameSessionFork ? "fork" : "main",
+ 		responsesLite,
  		startNewTurn: options?.codexCompaction ? undefined : !isCodexWithinTurnContinuation(context),
  		turnStartedAtUnixMs: options?.codexCompaction ? undefined : getCodexTurnStartedAtUnixMs(context),
  	});
@@ -56,7 +60,7 @@
  }
  
  /**
-@@ -1447,7 +1452,7 @@
+@@ -1565,7 +1570,7 @@
  	promptCacheKey = getOpenAIPromptCacheKey(options),
  	inputPrefix?: InputItem[],
  ): Promise<RequestBody> {
@@ -65,7 +69,7 @@
  }
  
  /**
-@@ -1460,7 +1465,7 @@
+@@ -1578,7 +1583,7 @@
  	options: OpenAICodexResponsesOptions | undefined,
  	promptCacheKey: string | undefined,
  	inputPrefix?: InputItem[],
@@ -74,7 +78,7 @@
  	const input = convertMessages(model, context);
  	const params: RequestBody = {
  		model: model.requestModelId ?? model.id,
-@@ -1513,44 +1518,78 @@
+@@ -1631,44 +1636,78 @@
  	};
  
  	const body = await transformRequestBody(params, model, codexOptions, { developerMessages });
@@ -171,7 +175,7 @@
  }
  
  async function openInitialCodexEventStream(
-@@ -3298,6 +3337,9 @@
+@@ -3436,6 +3475,9 @@
  			this.model.provider,
  			this.runtime.finalizeNativeOutputItems(),
  		);

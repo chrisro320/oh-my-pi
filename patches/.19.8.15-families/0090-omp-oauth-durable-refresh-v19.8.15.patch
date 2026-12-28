@@ -485,9 +485,9 @@
 @@ -1,4 +1,3 @@
 -import type { OAuthCredentials } from "../registry/oauth/types.js";
  import type { Provider } from "../types.js";
- import type { ClientUsageReport, ClientUsageSummary, UsageCredential, UsageHistoryEntry, UsageHistoryQuery, UsageLogger, UsageProvider, UsageReport } from "../usage.js";
+ import type { ClientUsageReport, ClientUsageSummary, UsageCredential, UsageFetchParams, UsageHistoryEntry, UsageHistoryQuery, UsageLogger, UsageProvider, UsageReport } from "../usage.js";
  import type { SessionAffinity } from "./affinity.js";
-@@ -12,8 +11,6 @@ import type { AuthCredentialStore } from "./store.js";
+@@ -12,8 +11,6 @@
  import type { AuthCredential, OAuthCredential, ObservedUsageInput, UsageApi, UsageHeaderIngestOptions } from "./types.js";
  /** Convert an OAuth usage credential into a refreshable stored shape; used by probes and health. */
  export declare function buildRefreshableOauthCredential(credential: UsageCredential): OAuthCredential | null;
@@ -496,7 +496,7 @@
  /** Request scope for a known usage read, with a bounded wait when routing depends on fresh metadata. */
  export interface KnownUsageOptions {
      baseUrl?: string;
-@@ -84,8 +81,6 @@ export declare class UsageService implements UsageApi {
+@@ -86,8 +83,6 @@
      replaceConfiguredProviders(providers: ReadonlyMap<Provider, UsageProvider>): void;
      /** Remove a runtime usage provider override and restore configured/default resolution. */
      removeProvider(provider: Provider): void;
@@ -530,7 +530,7 @@
      readonly definitive: boolean | undefined;
 --- a/pi-ai/dist/types/registry/oauth/anthropic.d.ts
 +++ b/pi-ai/dist/types/registry/oauth/anthropic.d.ts
-@@ -24,10 +24,8 @@ interface AnthropicIdentity {
+@@ -23,11 +23,9 @@
  /** Fetches the signed-in account/org identity Claude Code's CLI bootstrap reports. */
  export declare function fetchAnthropicBootstrapIdentity(accessToken: string, fetchImpl: FetchImpl): Promise<AnthropicIdentity>;
  /**
@@ -544,6 +544,7 @@
 + * Refresh preserves stored account identity; organization scope stays fixed.
   */
  export declare const anthropicIdentityHook: AfterExchangeHook;
+ export {};
 --- a/pi-ai/src/auth-broker/hybrid-store.ts
 +++ b/pi-ai/src/auth-broker/hybrid-store.ts
 @@ -21,9 +21,13 @@ import { authProviders } from "@oh-my-pi/pi-catalog/compat/auth";
@@ -725,7 +726,7 @@
  	/**
 --- a/pi-ai/src/auth/health.ts
 +++ b/pi-ai/src/auth/health.ts
-@@ -17,7 +17,7 @@ import type { CredentialBlocks } from "./blocks";
+@@ -17,7 +17,7 @@
  import type { KeyCascade, KeyOverrides } from "./cascade";
  import type { AccountPolicies } from "./policy";
  import type { CredentialPool, StoredCredential } from "./pool";
@@ -734,7 +735,7 @@
  import type { AuthCredentialStore } from "./store";
  import type {
  	CheckCredentialsOptions,
-@@ -28,10 +28,10 @@ import type {
+@@ -28,10 +28,10 @@
  	ModelUsageHealth,
  	ModelUsageHealthOptions,
  } from "./types";
@@ -747,7 +748,7 @@
  import type { UsageRequestDescriptor } from "./usage-cache";
  import { isUsageLimitExhausted, reserveUsageLimits, usageReportMetadataValue } from "./usage-report";
  
-@@ -332,20 +332,26 @@ export class CredentialHealth implements HealthApi {
+@@ -332,20 +332,26 @@
  				const refreshable = buildRefreshableOauthCredential(initialRequest.credential);
  				if (refreshable) {
  					try {
@@ -783,12 +784,12 @@
  						params = {
  							...params,
  							credential: refreshedCredential,
-@@ -369,7 +375,7 @@ export class CredentialHealth implements HealthApi {
+@@ -369,7 +375,7 @@
  			const providerImpl = this.#deps.usage.providerFor(row.provider as Provider);
  			if (!providerImpl) {
  				base.reason = `no usage probe configured for provider ${row.provider}`;
--			} else if (providerImpl.supports && !providerImpl.supports(initialRequest)) {
-+			} else if (providerImpl.supports && !providerImpl.supports(params)) {
+-			} else if (!this.#deps.usage.supports(providerImpl, initialRequest)) {
++			} else if (!this.#deps.usage.supports(providerImpl, params)) {
  				base.reason = `usage probe does not support ${cred.type} credentials for ${row.provider}`;
  			} else if (providerImpl.validatesCredentials === false) {
  				base.reason = `usage probe for ${row.provider} does not validate credentials`;
@@ -1994,7 +1995,7 @@
  	}
 --- a/pi-ai/src/auth/select.ts
 +++ b/pi-ai/src/auth/select.ts
-@@ -1065,7 +1065,7 @@ export class CredentialSelector {
+@@ -1069,7 +1069,7 @@
  					const refreshTarget = force
  						? { ...candidate.selection.credential, expires: 0 }
  						: candidate.selection.credential;
@@ -2003,7 +2004,7 @@
  						provider,
  						refreshTarget,
  						credentialId,
-@@ -1073,23 +1073,12 @@ export class CredentialSelector {
+@@ -1077,18 +1077,13 @@
  						force ? options?.refreshReason : undefined,
  						rejectedAccess,
  					);
@@ -2016,14 +2017,6 @@
 -							preflightFailures.add(candidate);
 -						}
 -						return;
--					}
--					candidate.selection.credential = updated;
--					if (credentialId !== undefined) {
--						const idx = this.#deps.pool.replaceById(provider, credentialId, updated);
--						if (idx !== -1) candidate.selection.index = idx;
--					} else {
--						const rowId = this.#deps.pool.entries(provider)[candidate.selection.index]?.id;
--						if (rowId !== undefined) this.#deps.pool.replaceById(provider, rowId, updated);
 +					// Refresh publishes the winner, regardless of the selected hook.
 +					if (
 +						credentialId === undefined ||
@@ -2031,9 +2024,39 @@
 +					) {
 +						preflightFailures.add(candidate);
  					}
+-					candidate.selection.credential = updated;
+-					this.#saveRefreshedSelection(provider, candidate.selection, credentialId, updated);
  				} catch (error) {
  					// A failed preflight already exercised the provider refresh path.
-@@ -1397,6 +1386,7 @@ export class CredentialSelector {
+ 					// Do not replay the same refresh token in the final candidate pass.
+@@ -1250,26 +1245,6 @@
+ 		return this.#rebindOAuthSelection(this.#reloadProviderRows(provider), selection, credentialId);
+ 	}
+ 
+-	/** Save a refreshed credential to the selection's row and follow the row if its index moved. */
+-	#saveRefreshedSelection(
+-		provider: string,
+-		selection: { index: number },
+-		credentialId: number | undefined,
+-		updated: OAuthCredential,
+-	): void {
+-		const id = credentialId ?? this.#deps.pool.entries(provider)[selection.index]?.id;
+-		if (id === undefined) return;
+-		try {
+-			const index = this.#deps.pool.replaceById(provider, id, updated);
+-			if (index !== -1) selection.index = index;
+-		} catch (error) {
+-			// The refresher already stored any token it exchanged, so a locked store
+-			// must not hold back the one in hand. The next request saves again.
+-			if (!isSqliteBusyError(error)) throw error;
+-			logger.debug("OAuth credential not saved: store is busy", { provider, credentialId: id });
+-		}
+-	}
+-
+ 	/** Re-list one provider's active rows and adopt them in the pool. */
+ 	#reloadProviderRows(provider: string): StoredAuthCredential[] {
+ 		const latestRows = this.#deps.store.listAuthCredentials(provider);
+@@ -1424,6 +1399,7 @@
  		}
  
  		try {
@@ -2041,20 +2064,15 @@
  			// Refresh first through the broker-aware single-flighted machinery
  			// so transient failures surface as network errors (5-min temp block)
  			// instead of `getOAuthApiKey`'s "expired" precondition error, which
-@@ -1416,16 +1406,13 @@ export class CredentialSelector {
+@@ -1443,10 +1419,13 @@
  					}
  				: await getOAuthApiKey(provider, { [provider]: refreshed });
  			if (!result) return undefined;
 -			const updated = mergeRefreshedCredential(selection.credential, result.newCredentials);
--			if (credentialId !== undefined) {
--				const idx = this.#deps.pool.replaceById(provider, credentialId, updated);
--				if (idx !== -1) selection.index = idx;
--			} else {
--				const rowId = this.#deps.pool.entries(provider)[selection.index]?.id;
--				if (rowId !== undefined) this.#deps.pool.replaceById(provider, rowId, updated);
+-			this.#saveRefreshedSelection(provider, selection, credentialId, updated);
 +			if (credentialId === undefined || !this.#syncOAuthSelectionFromStore(provider, selection, credentialId)) {
 +				return undefined;
- 			}
++			}
 +			const updated = selection.credential;
 +			if (updated.access !== result.newCredentials.access) return undefined;
  			if ((checkUsage && !allowBlocked) || hasPlanRequirement) {
@@ -2143,7 +2161,7 @@
  import * as fs from "node:fs/promises";
  import * as path from "node:path";
  import { authPolicyFor } from "@oh-my-pi/pi-catalog/compat/auth";
-@@ -29,7 +30,14 @@ import {
+@@ -29,7 +30,14 @@
  	readCredentialMasterKey,
  	storeCredentialMasterKey,
  } from "./credential-cipher";
@@ -2159,7 +2177,7 @@
  import type {
  	AuthCredential,
  	DisabledCredentialSummary,
-@@ -72,7 +80,7 @@ export class CredentialRekeyError extends Error {
+@@ -72,7 +80,7 @@
  
  /** A sealed row of `auth_credentials` or `user_secrets` and its plaintext. */
  interface OpenedSealedRow {
@@ -2168,7 +2186,7 @@
  	id: number | string;
  	plaintext: string;
  }
-@@ -144,6 +152,55 @@ type CredentialStateRow = {
+@@ -144,6 +152,55 @@
  	disabled_cause: string | null;
  };
  
@@ -2224,7 +2242,7 @@
  function storesSerializedCredential(row: CredentialStateRow, serialized: SerializedCredentialRecord): boolean {
  	return (
  		row.data === serialized.data &&
-@@ -552,6 +609,11 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -566,6 +623,11 @@
  	#releaseCredentialRefreshLeaseStmt: Statement;
  	#getCredentialStateStmt: Statement;
  	#holdsCredentialRefreshLeaseStmt: Statement;
@@ -2236,7 +2254,7 @@
  	#credentialBlockReconcileAfter: Map<string, number> = new Map();
  	#insertUsageHistoryStmt: Statement;
  	#lastUsageHistoryStmt: Statement;
-@@ -671,6 +733,32 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -692,6 +754,32 @@
  			this.#holdsCredentialRefreshLeaseStmt = prepare(
  				"SELECT 1 FROM auth_credential_refresh_leases WHERE credential_id = ? AND owner = ? AND expires_at_ms > ?",
  			);
@@ -2269,10 +2287,10 @@
  			this.#insertUsageHistoryStmt = prepare(
  				"INSERT INTO usage_history (recorded_at, provider, account_key, email, account_id, limit_id, label, window_label, used_fraction, status, resets_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
  			);
-@@ -746,7 +834,10 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
- 	 * A host without a vault keeps writing plaintext.
+@@ -768,7 +856,10 @@
  	 */
  	async unlock(options: { encrypt?: CredentialEncryption } = {}): Promise<void> {
+ 		this.#encryption = options.encrypt ?? false;
 -		const sealedRows = this.#db.query("SELECT 1 FROM auth_credentials WHERE salt IS NOT NULL LIMIT 1").get() !== null;
 +		const sealedRows = this.#db.query(`
 +			SELECT 1 FROM auth_credentials WHERE salt IS NOT NULL
@@ -2281,7 +2299,7 @@
  		let encrypt = options.encrypt === true;
  		if (options.encrypt === "auto") {
  			encrypt =
-@@ -778,21 +869,36 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -847,21 +938,36 @@
  		this.#sealedIdentityKeysPending = false;
  	}
  
@@ -2323,7 +2341,7 @@
  				}
  				if (this.#hasUserSecretsTable()) {
  					const secretRows = this.#db
-@@ -853,13 +959,14 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -922,13 +1028,14 @@
  					const rows = this.#openSealedRows(current, next);
  					for (const row of rows) {
  						const sealed = next.seal(row.plaintext);
@@ -2344,7 +2362,7 @@
  				})
  				.immediate();
  		} catch (error) {
-@@ -882,13 +989,14 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -951,13 +1058,14 @@
  	/** Every sealed row, opened. @throws {Error} when a row opens under neither cipher. */
  	#openSealedRows(current: CredentialCipher | undefined, next: CredentialCipher): OpenedSealedRow[] {
  		const opened: OpenedSealedRow[] = [];
@@ -2363,7 +2381,7 @@
  				)
  				.all();
  			for (const row of rows) {
-@@ -900,7 +1008,7 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -969,7 +1077,7 @@
  					} catch {}
  				}
  				if (plaintext === undefined) {
@@ -2372,7 +2390,7 @@
  					throw new Error(`${kind} ${row.id} is sealed under a key that is neither the current nor the new one`);
  				}
  				opened.push({ table, id: row.id, plaintext });
-@@ -1168,6 +1276,23 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -1248,6 +1356,23 @@
  			CREATE INDEX IF NOT EXISTS idx_client_usage_series ON client_usage(install_id, provider, model, recorded_at);
  			CREATE INDEX IF NOT EXISTS idx_client_usage_recorded ON client_usage(recorded_at);
  		`);
@@ -2396,7 +2414,7 @@
  		this.#ensureColumn("client_usage", "app", "TEXT NOT NULL DEFAULT ''");
  		this.#ensureColumn("clients", "version", "TEXT");
  
-@@ -2325,6 +2450,165 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
+@@ -2417,6 +2542,165 @@
  		}
  	}
  
@@ -3372,20 +3390,25 @@
          credentialId: number,
 --- a/pi-coding-agent/src/session/agent-session.ts
 +++ b/pi-coding-agent/src/session/agent-session.ts
-@@ -12510,12 +12510,36 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -12823,14 +12823,39 @@
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
  			const apiKey = await logger.time("prompt:apiKey", () => this.#modelRegistry.getApiKey(model, this.sessionId));
 -			if (!apiKey && !(await this.#recovery.applyMissingCredentialFallback(setupAbort.signal))) {
 -				if (setupAbort.signal.aborted) return false;
 -				throw new PromptPreflightError(
--					`No API key found for ${model.provider}.\n\n` +
--						`Use /login, set an API key environment variable, or create ${getAgentDbPath()}`,
+-					this.#modelRegistry.authStorage.credentials.isSealed(model.provider)
+-						? new AIError.SealedCredentialError(model.provider).message
+-						: `No API key found for ${model.provider}.\n\n` +
+-								`Use /login, set an API key environment variable, or create ${getAgentDbPath()}`,
 -				);
 +			if (!apiKey) {
 +				const switched = await this.#recovery.applyMissingCredentialFallback(setupAbort.signal);
 +				if (!switched) {
 +					if (setupAbort.signal.aborted) return false;
++					if (this.#modelRegistry.authStorage.credentials.isSealed(model.provider)) {
++						throw new PromptPreflightError(new AIError.SealedCredentialError(model.provider).message);
++					}
 +					// A pending refresh exchange is a durable, user-fixable state, not a
 +					// missing credential: read it from the store so the message stays
 +					// accurate even while the transient-failure cooldown blocks retries.

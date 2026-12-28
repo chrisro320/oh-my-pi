@@ -1,6 +1,6 @@
 --- a/src/providers/anthropic-images.ts
 +++ b/src/providers/anthropic-images.ts
-@@ -14,7 +14,8 @@
+@@ -15,7 +15,8 @@
  } from "../types";
  
  const ANTHROPIC_MANY_IMAGE_THRESHOLD = 20;
@@ -10,7 +10,7 @@
  /**
   * Image contract of the canonical Anthropic Messages API, used when resolved
   * model policy names no other: 8000px per side ("At least one of the image
-@@ -34,11 +35,8 @@
+@@ -35,11 +36,8 @@
  const ANTHROPIC_IMAGE_RESIZE_ATTEMPTS = 4;
  
  /**
@@ -24,7 +24,7 @@
   */
  interface AnthropicImageCaps {
  	maxDimension: number;
-@@ -51,12 +49,7 @@
+@@ -52,12 +50,7 @@
  	return count;
  }
  
@@ -38,7 +38,7 @@
  const ANTHROPIC_IMAGE_RESIZE_PIXEL_BUDGET = 16_000_000;
  const ANTHROPIC_IMAGE_RESIZE_MAX_CONCURRENCY = 4;
  
-@@ -74,9 +67,8 @@
+@@ -75,9 +68,8 @@
   * Callers keep message objects stable across turns, so without this every
   * request (and every in-provider retry of a fresh turn) re-decodes and
   * re-encodes the same oversized screenshots. A cached value identical to the
@@ -50,7 +50,7 @@
   */
  const anthropicImageResizeCaches = new Map<string, WeakMap<ImageContent, ImageContent>>();
  
-@@ -92,10 +84,9 @@
+@@ -93,10 +85,9 @@
  type ResizeLimiter = <R>(fn: () => Promise<R>) => Promise<R>;
  
  /**
@@ -64,7 +64,7 @@
   */
  function createResizeLimiter(limit: number): ResizeLimiter {
  	let active = 0;
-@@ -228,10 +219,8 @@
+@@ -229,10 +220,8 @@
  }
  
  /**
@@ -77,23 +77,34 @@
   */
  export async function prepareAnthropicImageContext(
  	context: Context,
-@@ -242,13 +231,9 @@
+@@ -243,20 +232,13 @@
  	if (!model.input.includes("image")) return unchanged;
  	const imageCount = countAnthropicImageBlocks(context.messages);
  	if (imageCount === 0) return unchanged;
 -	// Many images share one request size budget, so they get the tighter cap.
 -	// A smaller set only has to clear the host's per-image limit.
--	const manyImageCap = stickyManyImageCap || imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD;
+-	// A model whose edge for any count is known gets it at every count instead, so
+-	// crossing the threshold changes no image already sent.
+-	const manyImageMaxEdge = resolveManyImageMaxEdge(model);
+-	const manyImageCap =
+-		manyImageMaxEdge === undefined && (stickyManyImageCap || imageCount > ANTHROPIC_MANY_IMAGE_THRESHOLD);
+-	const hostMaxDimension = Math.min(
+-		model.compat.maxImageDimension ?? ANTHROPIC_MAX_IMAGE_DIMENSION,
+-		manyImageMaxEdge ?? Number.POSITIVE_INFINITY,
 +	// A count-dependent output cap would re-encode cached images at 20 -> 21.
- 	const hostMaxDimension = model.compat.maxImageDimension ?? ANTHROPIC_MAX_IMAGE_DIMENSION;
++	const hostMaxDimension = model.compat.maxImageDimension ?? ANTHROPIC_MAX_IMAGE_DIMENSION;
++	const maxDimension = Math.min(
++		ANTHROPIC_CACHE_STABLE_MAX_DIMENSION,
++		hostMaxDimension,
++		resolveManyImageMaxEdge(model) ?? Number.POSITIVE_INFINITY,
+ 	);
 -	const maxDimension = manyImageCap
 -		? Math.min(ANTHROPIC_MANY_IMAGE_MAX_DIMENSION, hostMaxDimension)
 -		: hostMaxDimension;
-+	const maxDimension = Math.min(ANTHROPIC_CACHE_STABLE_MAX_DIMENSION, hostMaxDimension);
  	const maxPayloadBytes = model.compat.maxImagePayloadBytes ?? ANTHROPIC_MAX_IMAGE_PAYLOAD_BYTES;
  	const caps: AnthropicImageCaps = {
  		maxDimension,
-@@ -257,7 +242,9 @@
+@@ -265,7 +247,9 @@
  
  	let changed = false;
  	const state = { resized: 0 };
@@ -104,7 +115,7 @@
  	const messages = await Promise.all(
  		context.messages.map(async message => {
  			const next = await resizeAnthropicImageMessage(message, state, limit, caps);
-@@ -265,11 +252,11 @@
+@@ -273,11 +257,11 @@
  			return next;
  		}),
  	);
@@ -120,7 +131,7 @@
  }
 --- a/src/providers/anthropic.ts
 +++ b/src/providers/anthropic.ts
-@@ -2932,7 +2932,7 @@
+@@ -3038,7 +3038,7 @@
  								error: streamFailureMessage,
  							},
  						);
@@ -129,7 +140,7 @@
  						continue;
  					}
  					if (slowMode && beforeContent && !activeAbortTracker.wasCallerAbort()) {
-@@ -2979,7 +2979,7 @@
+@@ -3085,7 +3085,7 @@
  							...routeLog,
  							error: streamFailureMessage,
  						});
@@ -138,62 +149,7 @@
  						continue;
  					}
  					// Undocumented thread rejections arrive as plain 400s; resend once without the thread.
-@@ -3502,6 +3502,23 @@
- 	thinking.budget_tokens = output.budgetTokens;
- }
- 
-+/** Blocks that reject `cache_control`; the predicate keeps the spread below free of them. */
-+type NonCacheableAnthropicBlockType = "thinking" | "redacted_thinking" | "fallback" | "tool_addition" | "tool_removal";
-+
-+function isCacheableAnthropicBlock(
-+	block: ContentBlockParam,
-+): block is Exclude<ContentBlockParam, { type: NonCacheableAnthropicBlockType }> {
-+	// Generated reasoning, fallback boundaries and tool controls reject cache_control.
-+	return (
-+		block.type !== "thinking" &&
-+		block.type !== "redacted_thinking" &&
-+		block.type !== "fallback" &&
-+		block.type !== "tool_addition" &&
-+		block.type !== "tool_removal"
-+	);
-+}
-+
-+
- /** Put a breakpoint on `message`'s last cacheable block (not reasoning, fallback or tool controls). */
- function applyCacheControlToMessage(message: MessageParam, cacheControl: AnthropicCacheControl): boolean {
- 	if (typeof message.content === "string") {
-@@ -3512,15 +3529,7 @@
- 	if (!Array.isArray(blocks)) return false;
- 	for (let index = blocks.length - 1; index >= 0; index--) {
- 		const block = blocks[index];
--		if (
--			block.type === "thinking" ||
--			block.type === "redacted_thinking" ||
--			block.type === "fallback" ||
--			block.type === "tool_addition" ||
--			block.type === "tool_removal"
--		) {
--			continue;
--		}
-+		if (!isCacheableAnthropicBlock(block)) continue;
- 		if ("cache_control" in block && block.cache_control != null) return false;
- 		blocks[index] = { ...block, cache_control: { ...cacheControl } };
- 		return true;
-@@ -3528,22 +3537,13 @@
- 	return false;
- }
- 
--/** True for a mid-conversation tool-control message (`role: "system"`, tool-change blocks only). */
--function isToolControlMessage(message: MessageParam): boolean {
--	return (
--		message.role === "system" &&
--		Array.isArray(message.content) &&
--		message.content.length > 0 &&
--		message.content.every(block => block.type === "tool_addition" || block.type === "tool_removal")
--	);
--}
- 
- const ANTHROPIC_MAX_BREAKPOINTS = 4;
+@@ -3654,8 +3654,8 @@
  const ANTHROPIC_DECIMATION_INTERVAL = 15;
  
  /**
@@ -204,7 +160,7 @@
   */
  function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?: AnthropicCacheControl): void {
  	if (!cacheControl) return;
-@@ -3567,19 +3567,39 @@
+@@ -3679,18 +3679,30 @@
  		params.messages[trailingIndex - 1]?.role === "assistant";
  	const messageEnd = hasTrailingAssistantPad ? trailingIndex - 1 : trailingIndex;
  
@@ -233,21 +189,11 @@
 +			trailingCandidates.length = 0;
  			continue;
  		}
--		if (trailingCandidates.length < 2 && !isToolControlMessage(message)) trailingCandidates.push(index);
 +		if (isPerCallContextMessage(message)) perCallMarkIndex = index;
-+		if (
-+			trailingCandidates.length < 2 &&
-+			(typeof message.content === "string" ||
-+				(Array.isArray(message.content) && message.content.some(isCacheableAnthropicBlock)))
-+		) {
-+			trailingCandidates.push(index);
-+		}
-+		// Wire user messages may instead be developer context, tool results or
-+		// Continue pads; only conversational provenance advances the ordinal.
- 		if (isConversationalUser(message)) stableUserTurns++;
- 	}
- 	const stableMessageEnd = markIndex === -1 ? messageEnd : markIndex - 1;
-@@ -3591,6 +3611,7 @@
+ 		// Control messages and reasoning-only replies hold no breakpoint: neither may take a tail slot.
+ 		if (
+ 			trailingCandidates.length < 2 &&
+@@ -3709,6 +3721,7 @@
  			appliedCount++;
  		}
  	};
@@ -255,7 +201,7 @@
  	if (trailingCandidates.length > 0) decorate(trailingCandidates[0]);
  	// Checkpoints are generated newest-first on demand; re-decorating a message is a no-op.
  	if (stableUserTurns >= ANTHROPIC_DECIMATION_INTERVAL) {
-@@ -3606,7 +3627,6 @@
+@@ -3724,7 +3737,6 @@
  			decorate(index);
  		}
  	}

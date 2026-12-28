@@ -48,7 +48,7 @@
  	ProviderInputTransformation,
  	ProviderPayload,
  	ProviderSessionState,
-@@ -348,7 +349,7 @@
+@@ -392,7 +393,7 @@
  type AnthropicProviderSessionState = ProviderSessionState & { [K in (typeof LEARNED_FLAGS)[number]]: boolean } & {
  	/** Anchor re-arm generation this opaque-client state last observed (a mismatch is an unswept re-arm). */
  	fastModeRearmGeneration: number;
@@ -57,7 +57,7 @@
  	prefixDroppedThinkingBlocks: Set<string>;
  	/** Server-reported `prefix_binding_mismatch` drops already warned about. */
  	reportedPrefixDroppedThinking: Set<string>;
-@@ -689,6 +690,10 @@
+@@ -742,6 +743,10 @@
  	/** The request advertises the cache-keepalive beta (OAuth profile). */
  	cacheKeepalive?: boolean;
  	fetch?: FetchImpl;
@@ -68,7 +68,7 @@
  	maxRetryDelayMs?: number;
  	sessionId?: string;
  	/** Session routing headers carry (`resolveCacheAffinitySessionId`; see `applyInferenceHeaders`). */
-@@ -1318,21 +1323,105 @@
+@@ -1377,21 +1382,105 @@
  	return undefined;
  }
  
@@ -185,7 +185,7 @@
  }
  
  /** Replay keys of the latest assistant turn's thinking: the last assistant run joined only by tool results. */
-@@ -1357,30 +1446,6 @@
+@@ -1416,30 +1505,6 @@
  	return keys;
  }
  
@@ -216,7 +216,7 @@
  /** Identify a reported drop by the dropped block's replay key, falling back to its wire path. */
  function reportedDropKey(params: MessageCreateParamsStreaming, path: string | undefined): string | undefined {
  	if (path === undefined) return undefined;
-@@ -1579,12 +1644,17 @@
+@@ -1638,12 +1703,17 @@
  				(options?.client
  					? supportsAnthropicCompactionOnClient(model, options.client)
  					: supportsAnthropicCompaction(model, baseUrl));
@@ -233,8 +233,8 @@
 +			restorePrefixDroppedThinking(context.messages, model, replayEndpoint, providerSessionState);
  			let disableStrictTools =
  				(providerSessionState?.strictToolsDisabled ?? false) || (model.compat?.disableStrictTools ?? false);
- 			let dropFastMode = providerSessionState?.fastModeDisabled ?? false;
-@@ -2819,7 +2889,13 @@
+ 			// A reroute to another endpoint keeps the model's compat: hold it to the same rule as `toolRedefinition`.
+@@ -2925,7 +2995,13 @@
  						prefixBindingRetryAttempted = true;
  						prefixMismatchBehavior = undefined;
  						const droppedBefore = providerSessionState?.prefixDroppedThinkingBlocks.size ?? 0;
@@ -249,7 +249,7 @@
  						if ((providerSessionState?.prefixDroppedThinkingBlocks.size ?? 0) > droppedBefore) {
  							reportProviderLatch(options, model, "thinking-prefix-drop");
  						}
-@@ -2842,6 +2918,14 @@
+@@ -2948,6 +3024,14 @@
  						if (providerSessionState) {
  							const droppedBefore = providerSessionState.prefixDroppedThinkingBlocks.size;
  							for (const key of latestTurnKeys) providerSessionState.prefixDroppedThinkingBlocks.add(key);
@@ -264,7 +264,7 @@
  							if (providerSessionState.prefixDroppedThinkingBlocks.size > droppedBefore) {
  								reportProviderLatch(options, model, "thinking-prefix-drop");
  							}
-@@ -3314,7 +3398,12 @@
+@@ -3429,7 +3513,12 @@
  	// Disable Bun's native ~300s pre-response fetch timeout (#2422): the client arms its own.
  	const fetchOptions: AnthropicFetchOptions = { ...buildClaudeCodeTlsFetchOptions(model, baseUrl), timeout: false };
  	// Compression sits beneath the cch rewriter, which must hash the uncompressed body.

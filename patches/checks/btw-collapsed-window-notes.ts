@@ -46,15 +46,17 @@ try {
 	let blocks: Array<{ id: string; noteId?: string }> = [u1Block, a2Block];
 	const transcriptBlocks = new WeakMap<object, { id: string }>([[u1Msg, u1Block], [a2Msg, a2Block]]);
 	const settings = Settings.isolated({ "display.collapseCompacted": true });
+	type CardNode = { children(): CardNode[]; props(): unknown };
 	const ctx = {
-		settings, sessionManager: sm, transcriptBlocks, focusedAgentId: undefined, collabGuest: false,
+		settings, session: { sessionManager: sm }, sessionManager: sm, transcriptBlocks, focusedAgentId: undefined, collabGuest: false,
+		figureDisplay: { showImages: () => false, renderSvg: () => false, renderEmbeds: () => false, figureCell: () => undefined },
 		shell: {
 			native: () => true,
 			dock: { slot: () => ({ clear() {} }) },
 			transcript: { blocks: () => blocks, remove: (b: { id: string }) => { blocks = blocks.filter(x => x !== b); } },
 		},
-		present: (render: () => () => { children: () => Array<{ props: () => unknown }> }, opts?: { before?: { id: string } }) => {
-			const match = JSON.stringify(render()().children().map(c => c.props())).match(/q-(b-[a-z-]+)/);
+		present: (render: () => CardNode, opts?: { before?: { id: string } }) => {
+			const match = JSON.stringify(render().children().flatMap(row => row.children().map(c => c.props()))).match(/q-(b-[a-z-]+)/);
 			const blk = { id: `note-${match?.[1] ?? "unknown"}`, noteId: match?.[1] };
 			const idx = opts?.before ? blocks.indexOf(opts.before) : -1;
 			if (idx >= 0) blocks.splice(idx, 0, blk);
